@@ -2,6 +2,9 @@ import * as THREE from 'three';
 import { flatToon } from './materials';
 
 const SEGMENTS = 9;
+/** 마디 사이를 몇 번 더 나눠 부드럽게 그릴지. */
+const FINE = 3;
+const ROWS = (SEGMENTS - 1) * FINE + 1;
 
 /** 목도리·방열 리본. 매달린 점을 따라 물결치며 끌려온다(보이기만 하고 전투에는 영향 없음). */
 export class Ribbon {
@@ -22,12 +25,12 @@ export class Ribbon {
       this.last.push(new THREE.Vector3());
     }
     const g = new THREE.BufferGeometry();
-    this.position = new THREE.BufferAttribute(new Float32Array(SEGMENTS * 6), 3).setUsage(THREE.DynamicDrawUsage);
+    this.position = new THREE.BufferAttribute(new Float32Array(ROWS * 6), 3).setUsage(THREE.DynamicDrawUsage);
     g.setAttribute('position', this.position);
     const index: number[] = [];
-    for (let i = 0; i < SEGMENTS - 1; i++) index.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
+    for (let i = 0; i < ROWS - 1; i++) index.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
     g.setIndex(index);
-    this.mesh = new THREE.Mesh(g, glow ? new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide }) : flatToon(color));
+    this.mesh = new THREE.Mesh(g, flatToon(color, glow ? 0.45 : 0));
     this.mesh.frustumCulled = false;
   }
 
@@ -67,10 +70,16 @@ export class Ribbon {
       }
     }
     this.side.set(back.z, 0.25, -back.x).normalize();
-    for (let i = 0; i < SEGMENTS; i++) {
-      const p = this.points[i]!;
-      const f = i / (SEGMENTS - 1);
-      const w = this.width * 0.5 * (0.75 + 0.5 * Math.sin(f * 2.4)) * (i === SEGMENTS - 1 ? 0.35 : 1);
+    const spline = (a: number, b: number, c: number, d: number, t: number) => 0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t);
+    const p = this.root;
+    for (let i = 0; i < ROWS; i++) {
+      const k = Math.min(SEGMENTS - 2, Math.floor(i / FINE));
+      const t = i / FINE - k;
+      const [a, b, c, d] = [this.points[Math.max(0, k - 1)]!, this.points[k]!, this.points[k + 1]!, this.points[Math.min(SEGMENTS - 1, k + 2)]!];
+      p.set(spline(a.x, b.x, c.x, d.x, t), spline(a.y, b.y, c.y, d.y, t), spline(a.z, b.z, c.z, d.z, t));
+      const f = i / (ROWS - 1);
+      // 뿌리는 좁고 가운데가 넓으며 끝은 붓끝처럼 모인다.
+      const w = this.width * 0.5 * (0.55 + 0.7 * Math.sin(Math.min(1, f * 1.5) * 1.6)) * Math.min(1, (1 - f) * 3.2 + 0.04);
       this.position.setXYZ(i * 2, p.x + this.side.x * w, p.y + this.side.y * w, p.z + this.side.z * w);
       this.position.setXYZ(i * 2 + 1, p.x - this.side.x * w, p.y - this.side.y * w, p.z - this.side.z * w);
     }

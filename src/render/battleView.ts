@@ -6,7 +6,7 @@ import type { Area } from '../data/types';
 import type { BattleEvent, BattleState } from '../sim/state';
 import { Animator, SOMERSAULT } from './animator';
 import { createArena } from './arena';
-import { createFighterModel, type FighterModel } from './fighterModel';
+import { createFighterModel, DETAIL, type FighterModel } from './fighterModel';
 import { GroundBreak } from './ground';
 import { Particles, SHAPE } from './particles';
 
@@ -22,7 +22,17 @@ const rand = (a: number, b: number) => a + Math.random() * (b - a);
 const smooth = (dt: number, speed: number) => 1 - Math.exp(-dt * speed);
 
 interface Actor { model: FighterModel; animator: Animator; at: THREE.Vector3; from: THREE.Vector3; to: THREE.Vector3; yaw: number; toYaw: number; flash: number; glow: number }
-interface Ghost { group: THREE.Group; parts: THREE.Mesh[]; material: THREE.MeshBasicMaterial; life: number }
+interface Ghost { group: THREE.SkinnedMesh; pose: FrozenSkeleton; material: THREE.MeshBasicMaterial; life: number }
+
+/** 잔상용 뼈대: 찍은 순간의 자세로 굳어 있다. */
+class FrozenSkeleton extends THREE.Skeleton {
+  constructor(source: THREE.Skeleton) { super(source.bones, source.boneInverses); }
+  capture(source: THREE.Skeleton): void {
+    source.bones.forEach((b, i) => b.matrixWorld.toArray(this.boneMatrices!, i * 16));
+    if (this.boneTexture) this.boneTexture.needsUpdate = true;
+  }
+  override update(): void { /* 굳은 자세를 지킨다 */ }
+}
 interface Chunk { x: number; y: number; z: number; vx: number; vy: number; vz: number; r: number; w: number; life: number; size: number }
 
 /** 전투 상태를 3D로 그린다. 전투 결과에는 아무 영향을 주지 않는다. */
@@ -102,9 +112,9 @@ export class BattleView {
   private yawOf(angle: number): number { return Math.PI / 2 - (angle / 1024) * TAU; }
 
   private createActor(char: string, alternate: boolean): Actor {
-    const model = createFighterModel(char, alternate);
+    const model = createFighterModel(char, alternate, DETAIL[this.options.quality]);
     this.scene.add(model.root, ...model.ribbons.map((r) => r.mesh));
-    return { model, animator: new Animator(model, char === 'yuhwa'), at: new THREE.Vector3(), from: new THREE.Vector3(), to: new THREE.Vector3(), yaw: 0, toYaw: 0, flash: 0, glow: 0 };
+    return { model, animator: new Animator(model, char), at: new THREE.Vector3(), from: new THREE.Vector3(), to: new THREE.Vector3(), yaw: 0, toYaw: 0, flash: 0, glow: 0 };
   }
 
   private assistActor(id: string, owner: number): Actor {
@@ -142,17 +152,14 @@ export class BattleView {
   private createGhosts(model: FighterModel): Ghost[] {
     return Array.from({ length: 4 }, () => {
       const material = new THREE.MeshBasicMaterial({ color: model.glowColor, transparent: true, depthWrite: false });
-      const group = new THREE.Group();
-      const parts = model.meshes.map((m) => {
-        const copy = new THREE.Mesh(m.geometry, material);
-        copy.matrixAutoUpdate = false;
-        copy.frustumCulled = false;
-        group.add(copy);
-        return copy;
-      });
+      const pose = new FrozenSkeleton(model.armor.skeleton);
+      const group = new THREE.SkinnedMesh(model.outline.geometry, material);
+      group.bindMode = THREE.DetachedBindMode;
+      group.bind(pose, new THREE.Matrix4());
+      group.frustumCulled = false;
       group.visible = false;
       this.scene.add(group);
-      return { group, parts, material, life: 0 };
+      return { group, pose, material, life: 0 };
     });
   }
 
@@ -160,7 +167,7 @@ export class BattleView {
     const ghost = this.ghosts[side]!.reduce((a, b) => (a.life <= b.life ? a : b));
     const model = this.actors[side]!.model;
     model.root.updateMatrixWorld(true);
-    model.meshes.forEach((m, i) => ghost.parts[i]!.matrix.copy(m.matrixWorld));
+    ghost.pose.capture(model.armor.skeleton);
     ghost.group.visible = true;
     ghost.life = 1;
   }
@@ -696,7 +703,7 @@ export class BattleView {
     for (const a of [...this.actors, ...this.assistModels.values()]) a.model.dispose();
     for (const m of this.shots.values()) { m.geometry.dispose(); (m.material as THREE.Material).dispose(); }
     for (const m of this.shields) { m.geometry.dispose(); m.material.dispose(); }
-    for (const list of this.ghosts) for (const g of list) g.material.dispose();
+    for (const list of this.ghosts) for (const g of list) { g.pose.dispose(); g.material.dispose(); }
     this.particles.mesh.geometry.dispose();
     (this.particles.mesh.material as THREE.Material).dispose();
     this.chunks.dispose();

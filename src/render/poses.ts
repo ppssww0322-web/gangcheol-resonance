@@ -42,6 +42,18 @@ export const POSES = {
   win: { stepL: [0.16, 0.06], stepR: [-0.16, -0.06], y: -0.05, spine: [-4, -4, 0], chest: [-8, -6, 0], neck: [-4, 4, 0], head: [-6, 6, 0], armL: [6, 0, 20], foreL: [-44, 0, 0], armR: [-166, 0, -14], foreR: [-22, 0, 0], handR: [-10, 0, 0] },
   winDance: { stepR: [-0.03, 0], y: -0.05, hips: [0, 30, 4], spine: [-4, -8, 4], chest: [-4, -6, 6], neck: [-2, -8, -4], head: [-2, -12, -4], armL: [-150, 0, 40], foreL: [-44, 0, 0], handL: [30, 0, 0], armR: [26, 0, -58], foreR: [-48, 0, 0], handR: [36, 0, 0], legL: [-78, 0, 8], shinL: [108, 0, 0], footL: [36, 0, 0] },
 
+  // ── 등장·승리·각성 (기체마다 다르다) ──
+  /** 강림: 한쪽 무릎을 꿇고 주먹을 땅에 댄 채 깨어난다 → 두 주먹을 맞부딪친다 → 주먹을 앞으로 겨눈다. */
+  kneel: { stepL: [0.2, 0.34], stepR: [-0.16, -0.36, 0.2], y: -0.5, hips: [28, 0, 0], spine: [20, 0, 0], chest: [16, 0, 0], neck: [12, 0, 0], head: [16, 0, 0], armL: [-34, 0, 14], foreL: [-62, 0, 0], armR: [-62, 0, -10], foreR: [-18, 0, 0], handR: [10, 0, 0] },
+  fists: { stepL: [0.27, 0.06], stepR: [-0.27, -0.04], y: -0.12, spine: [2, 0, 0], chest: [-6, 0, 0], neck: [4, 0, 0], head: [8, 0, 0], armL: [-48, 0, 46], foreL: [-78, 0, -62], armR: [-48, 0, -46], foreR: [-78, 0, 62] },
+  point: { stepL: [0.18, 0.34], stepR: [-0.22, -0.3, 0.06], y: -0.17, hips: [6, 34, 0], spine: [2, 12, 0], chest: [0, 18, 0], neck: [-2, -26, 0], head: [-4, -34, 0], armR: [0, 26, -96], foreR: [-8, 0, 0], armL: [20, 0, 24], foreL: [-118, 0, 0] },
+  /** 유화: 두 팔을 감싸 웅크렸다가 → 한 발로 서서 활짝 편다 → 치맛자락을 잡듯 인사한다. */
+  bud: { stepL: [0.05, 0.1, 0.08], stepR: [-0.07, -0.12, 0.14], y: -0.3, hips: [16, 0, 0], spine: [20, 0, 0], chest: [20, 0, 0], neck: [14, 0, 0], head: [18, 0, 0], armL: [-66, 0, -26], foreL: [-96, 0, -30], armR: [-66, 0, 26], foreR: [-96, 0, 30] },
+  bloom: { stepL: [0.02, 0, 0.12], y: 0.0, hips: [-6, 0, 4], spine: [-10, 0, 0], chest: [-16, 0, 0], neck: [-8, 0, 0], head: [-12, 0, 0], armL: [-20, 0, 132], foreL: [-24, 0, 0], handL: [30, 0, 0], armR: [-20, 0, -132], foreR: [-24, 0, 0], handR: [30, 0, 0], legR: [-64, 0, -34], shinR: [112, 0, 0], footR: [40, 0, 0] },
+  curtsy: { stepL: [0.1, 0.16], stepR: [-0.16, -0.26, 0.16], y: -0.26, hips: [14, 14, 0], spine: [12, 4, -4], chest: [10, 6, -4], neck: [8, -8, 6], head: [10, -12, 8], armL: [-14, 0, 62], foreL: [-26, 0, 0], handL: [32, 0, 0], armR: [-60, 0, 10], foreR: [-92, 0, 34], handR: [20, 0, 0] },
+  /** 유화의 기력 충전: 가슴 앞에 두 손을 모은다. */
+  gather: { stepL: [0.06, 0.08, 0.1], stepR: [-0.08, -0.08, 0.06], y: -0.1, spine: [-4, 0, 0], chest: [-8, 0, 0], neck: [6, 0, 0], head: [10, 0, 0], armL: [-52, 0, 30], foreL: [-104, 0, -48], armR: [-52, 0, -30], foreR: [-104, 0, 48] },
+
   // ── 맞은 자리마다 다르게 꺾인다 ──
   hurtFace: { ...STAND, stepL: [0.16, 0.14, 0.05], stepR: [-0.18, -0.34], y: -0.14, hips: [-8, 6, 0], spine: [-12, 4, 0], chest: [-18, 8, 0], neck: [-26, 4, 0], head: [-30, 6, 0], armL: [-30, 0, 46], foreL: [-62, 0, 0], handL: [26, 0, 0], armR: [4, 0, -44], foreR: [-58, 0, 0], handR: [26, 0, 0] },
   /** 얼굴이 자기 왼쪽/오른쪽으로 돌아간다. */
@@ -175,6 +187,28 @@ export const MOVE_ANIMATIONS: Readonly<Record<string, MoveAnimation>> = {
   grab: { wind: 'pushBack', hits: ['grab', 'toss'] },
   cheolsan: { wind: 'hammerBack', hits: ['hammer'] },
   seolrin: { wind: 'aimBack', hits: ['aim'] },
+};
+
+/** [이 프레임부터, 자세, 따라가는 빠르기, 도는 바퀴 수] 를 차례로 잇는다. */
+export type Scene = readonly (readonly [from: number, pose: PoseName, k: number, turns?: number])[];
+export interface Style {
+  readonly idle: PoseName; readonly charge: PoseName;
+  readonly intro: Scene; readonly win: Scene; readonly awaken: Scene;
+}
+/** 기체의 성격이 드러나는 동작. */
+export const STYLES: Readonly<Record<string, Style>> = {
+  gangrim: {
+    idle: 'idle', charge: 'charge',
+    intro: [[0, 'kneel', 1], [34, 'charge', 0.12], [58, 'fists', 0.42], [80, 'idle', 0.18]],
+    win: [[0, 'charge', 0.12], [22, 'fists', 0.45], [52, 'crouch', 0.16], [66, 'win', 0.34]],
+    awaken: [[0, 'crouch', 0.2], [16, 'roar', 0.5]],
+  },
+  yuhwa: {
+    idle: 'idleDance', charge: 'gather',
+    intro: [[0, 'bud', 1], [26, 'bloom', 0.22, 2], [66, 'curtsy', 0.16], [92, 'idleDance', 0.16]],
+    win: [[0, 'bud', 0.14], [22, 'bloom', 0.26, 2], [70, 'winDance', 0.12], [128, 'curtsy', 0.08]],
+    awaken: [[0, 'bud', 0.24], [16, 'bloom', 0.4, 1]],
+  },
 };
 
 /** 필살기 컷신에서 번갈아 쓰는 [예비, 타격] 자세와 마지막 한 방. */

@@ -1,12 +1,12 @@
 import * as THREE from 'three';
 import { ASSISTS } from '../data/assists';
-import { M, STEP_MOVE, STEP_TIME, STRIKE_GAP } from '../data/battle';
+import { INTRO, M, STEP_MOVE, STEP_TIME, STRIKE_GAP } from '../data/battle';
 import { CHARACTERS } from '../data/characters';
 import { MOVES } from '../data/moves';
 import type { Area, Move } from '../data/types';
 import type { AssistState, BattleState, Fighter } from '../sim/state';
 import { BONES, type BoneName, type FighterModel, SHIN, THIGH } from './fighterModel';
-import { MOVE_ANIMATIONS, type Pose, POSES, type PoseName, ULT_POSES } from './poses';
+import { MOVE_ANIMATIONS, type Pose, POSES, type PoseName, type Scene, type Style, STYLES, ULT_POSES } from './poses';
 
 const RAD = Math.PI / 180;
 const TURN = Math.PI * 2;
@@ -64,9 +64,15 @@ export class Animator {
   /** 지금 때리고 있는 부위. 불꽃 높이를 맞추는 데 쓴다. */
   striking: BoneName | null = null;
 
-  constructor(readonly model: FighterModel, private readonly dance: boolean) {
+  private readonly dance: boolean;
+  private grounded = true;
+  private readonly style: Style;
+
+  constructor(readonly model: FighterModel, char: string) {
+    this.dance = char === 'yuhwa';
+    this.style = STYLES[char] ?? STYLES['gangrim']!;
     for (const pose of Object.values(POSES) as Pose[]) if (pose.tip) this.reach.set(pose, this.measure(pose, pose.tip));
-    this.toward(POSES[dance ? 'idleDance' : 'idle'], 1);
+    this.toward(POSES[this.style.idle], 1);
     this.apply();
   }
 
@@ -113,20 +119,41 @@ export class Animator {
   /** 발 위치에 맞춰 허벅지·무릎·발목 각도를 거꾸로 계산한다. */
   private plant(leg: Leg): void {
     if (leg.weight < 0.02) return;
-    const { bones, base } = this.model;
-    const thigh = bones[`leg${leg.side}`];
-    const shin = bones[`shin${leg.side}`];
-    const foot = bones[`foot${leg.side}`];
-    const hip = this.v1.copy(base[`leg${leg.side}`]).applyQuaternion(bones.hips.quaternion).add(bones.hips.position);
     const cos = Math.cos(this.spin);
     const sin = Math.sin(this.spin);
     // 앞발은 몸을 따라 나가고 뒷발은 절반만 따라가 자연스럽게 벌어진다.
     const z = leg.at.z + this.slide * (leg.at.z > 0 ? 1 : 0.4);
     const pitch = Math.min(0.9, leg.at.y * 4.5);
-    const down = this.v2.set(leg.at.x * cos + z * sin, 0.062 + leg.at.y, z * cos - leg.at.x * sin).sub(hip);
+    this.stretch(leg.side, this.v2.set(leg.at.x * cos + z * sin, 0.062 + leg.at.y, z * cos - leg.at.x * sin), pitch, leg.weight);
+  }
+
+  /** 자유롭게 휘두르는 발이 땅속으로 들어가면 바닥 위로 끌어올린다. */
+  private surface(leg: Leg): void {
+    if (leg.weight > 0.98) return;
+    const { bones, base } = this.model;
+    const q = Q1.copy(bones.hips.quaternion);
+    const ankle = this.v2.copy(base[`leg${leg.side}`]).applyQuaternion(q).add(bones.hips.position);
+    ankle.add(this.v3.copy(base[`shin${leg.side}`]).applyQuaternion(q.multiply(bones[`leg${leg.side}`].quaternion)));
+    ankle.add(this.v3.copy(base[`foot${leg.side}`]).applyQuaternion(q.multiply(bones[`shin${leg.side}`].quaternion)));
+    if (ankle.y >= 0.062) return;
+    const deep = Math.min(1, (0.062 - ankle.y) / 0.06);
+    ankle.y = 0.062;
+    this.stretch(leg.side, ankle, 0, deep);
+  }
+
+  /** 발목이 target(발밑 기준 좌표)에 닿도록 허벅지와 무릎을 접는다. */
+  private stretch(side: 'L' | 'R', target: THREE.Vector3, pitch: number, weight: number): void {
+    const { bones, base } = this.model;
+    const thigh = bones[`leg${side}`];
+    const shin = bones[`shin${side}`];
+    const foot = bones[`foot${side}`];
+    const hip = this.v1.copy(base[`leg${side}`]).applyQuaternion(bones.hips.quaternion).add(bones.hips.position);
+    const cos = Math.cos(this.spin);
+    const sin = Math.sin(this.spin);
+    const down = target.sub(hip);
     const d = clamp(down.length(), 0.2, THIGH + SHIN - 0.004);
     down.normalize();
-    const out = leg.side === 'L' ? 0.28 : -0.28;
+    const out = side === 'L' ? 0.28 : -0.28;
     const forward = this.v3.set(out * cos + sin, 0, cos - out * sin);
     forward.addScaledVector(down, -forward.dot(down)).normalize();
     const up = this.v4.copy(down).negate();
@@ -139,11 +166,11 @@ export class Animator {
     whole.multiply(turn);
     const thighWorld = Q1.copy(whole);
     const local = Q2.copy(bones.hips.quaternion).invert().multiply(whole);
-    thigh.quaternion.slerp(local, leg.weight);
-    shin.quaternion.slerp(turn.setFromAxisAngle(X, fold), leg.weight);
+    thigh.quaternion.slerp(local, weight);
+    shin.quaternion.slerp(turn.setFromAxisAngle(X, fold), weight);
     const flat = Q2.setFromEuler(E.set(pitch, this.spin + out * 0.8, 0, 'YXZ'));
     const shinWorld = thighWorld.multiply(turn);
-    foot.quaternion.slerp(shinWorld.invert().multiply(flat), leg.weight);
+    foot.quaternion.slerp(shinWorld.invert().multiply(flat), weight);
   }
 
   private apply(): void {
@@ -172,6 +199,21 @@ export class Animator {
     this.flipping = false;
     this.plant(this.legs[0]);
     this.plant(this.legs[1]);
+    if (this.grounded) for (const leg of this.legs) this.surface(leg);
+    this.model.settle();
+  }
+
+  /** 정해진 장면(등장·승리·각성)을 시간에 맞춰 이어 간다. */
+  private scene(list: Scene, t: number): void {
+    let i = 0;
+    while (i < list.length - 1 && t >= list[i + 1]![0]) i++;
+    const [from, pose, k, turns] = list[i]!;
+    this.toward(POSES[pose], k);
+    if (turns) {
+      // 처음에 빠르게 돌고 스르르 멈춘다.
+      const p = clamp((t - from) / 38, 0, 1);
+      this.spin = p < 1 ? (1 - (1 - p) ** 2.4) * turns * TURN : 0;
+    }
   }
 
   /** 상대까지의 거리(m)에 맞춰 때리는 부위를 겉면에 댄다. */
@@ -243,12 +285,14 @@ export class Animator {
     const c = Math.cos(this.walk * Math.PI);
     const r = 0.35 + speed * 0.65;
     const open = this.dance ? 26 : 14;
+    // 강림은 주먹을 든 채 어깨로 밀고 들어가고, 유화는 두 팔을 뒤로 흘리며 미끄러지듯 달린다.
+    const flow = this.dance ? speed : 0;
     this.toward({
       hips: [8 + 18 * speed, s * 10 * r, c * 3],
       spine: [4 + 5 * speed, -s * 10 * r, 0], chest: [4 + 5 * speed, -s * 16 * r, -c * 3],
       neck: [-6 - 8 * speed, s * 7 * r, 0], head: [-6 - 8 * speed, s * 9 * r, 0],
-      armL: [(this.dance ? 34 : 6) + s * 50 * r, 0, open], foreL: [-58 - 34 * r + s * 16, 0, 0], handL: [-8 + s * 14, 0, 0],
-      armR: [(this.dance ? 34 : 6) - s * 50 * r, 0, -open], foreR: [-58 - 34 * r - s * 16, 0, 0], handR: [-8 - s * 14, 0, 0],
+      armL: [(this.dance ? 20 + 38 * flow : -4) + s * (50 - 32 * flow) * r, 0, open + flow * 8], foreL: [-58 - 34 * r + flow * 62 + s * 16, 0, 0], handL: [-8 + s * 14, 0, 0],
+      armR: [(this.dance ? 20 + 38 * flow : -4) - s * (50 - 32 * flow) * r, 0, -open - flow * 8], foreR: [-58 - 34 * r + flow * 62 - s * 16, 0, 0], handR: [-8 - s * 14, 0, 0],
       legL: [-14 - s * 56 * r, 0, 3], shinL: [30 + Math.max(0, c) * 78 * r, 0, 0], footL: [8 - s * 18, 0, 0],
       legR: [-14 + s * 56 * r, 0, -3], shinR: [30 + Math.max(0, -c) * 78 * r, 0, 0], footR: [8 + s * 18, 0, 0],
       y: -0.09 + Math.abs(c) * 0.06 * r,
@@ -266,6 +310,7 @@ export class Animator {
 
   /** 전투 계산 한 프레임에 한 번 부른다. 히트스톱 동안에는 부르지 않아 자세가 멈춘다. */
   tick(f: Fighter, s: BattleState, side: number): void {
+    this.grounded = f.y <= 0;
     this.clock++;
     this.air = f.y > 0;
     this.striking = null;
@@ -283,9 +328,9 @@ export class Animator {
       this.lean.y += (right * 0.55 - this.lean.y) * 0.5;
       if (f.t <= 1) this.way = ahead < -0.55 ? 'back' : ahead > 0.55 ? 'front' : right > 0 ? 'right' : 'left';
     } else this.lean.multiplyScalar(0.72);
-    const idle: PoseName = this.dance ? 'idleDance' : 'idle';
+    const idle = this.style.idle;
     if (s.phase === 'over' && s.winner === side && (f.st === 'free' || f.st === 'air') && f.y === 0) {
-      this.toward(POSES[this.dance ? 'winDance' : 'win'], 0.09);
+      this.scene(this.style.win, s.phaseT);
       return this.apply();
     }
     switch (f.st) {
@@ -313,8 +358,8 @@ export class Animator {
         break;
       }
       case 'guard': this.toward(POSES.guard, 0.5); break;
-      case 'charge': this.toward(POSES.charge, 0.22); this.y += Math.sin(this.clock * 1.4) * 0.004; break;
-      case 'awaken': this.toward(POSES[f.t < 16 ? 'crouch' : 'roar'], f.t < 16 ? 0.2 : 0.5); break;
+      case 'charge': this.toward(POSES[this.style.charge], 0.22); this.y += Math.sin(this.clock * 1.4) * 0.004; break;
+      case 'awaken': this.scene(this.style.awaken, f.t); break;
       case 'stun': this.stagger(f, idle); break;
       case 'break': this.toward(POSES[f.t < 14 ? 'hurtFace' : 'dizzy'], f.t < 14 ? 0.6 : 0.1); break;
       case 'launched':
@@ -337,9 +382,10 @@ export class Animator {
         break;
       default: {
         const speed = Math.hypot(f.vx, f.vz) / CHARACTERS[f.char]!.runSpeed;
-        if (speed > 0.12) this.run(Math.min(1.15, speed));
+        if (s.phase === 'intro') this.scene(this.style.intro, INTRO - s.phaseT);
+        else if (speed > 0.12) this.run(Math.min(1.15, speed));
         else {
-          this.toward(POSES[s.phase === 'intro' && s.phaseT > 70 ? 'charge' : idle], 0.16);
+          this.toward(POSES[idle], 0.16);
           // 숨쉬기: 무릎, 가슴, 팔이 조금씩 따로 움직인다.
           this.y += Math.sin(this.clock * 0.075) * 0.0026;
           this.current.get('chest')!.x += Math.sin(this.clock * 0.075) * 0.3;
@@ -353,6 +399,7 @@ export class Animator {
 
   /** 필살기 컷신. t는 컷신 프레임. */
   tickCutscene(t: number, attacker: boolean, char: string): void {
+    this.grounded = true;
     this.clock++;
     this.spin = 0;
     this.air = false;
@@ -368,7 +415,7 @@ export class Animator {
         this.flip -= 0.17;
       }
     } else if (t < 64) this.toward(POSES[this.dance ? 'idleDance' : 'idle'], 0.2);
-    else if (t < 150) this.toward(POSES[t < 104 ? 'crouch' : 'roar'], t < 104 ? 0.12 : 0.35);
+    else if (t < 150) this.scene(this.style.awaken, t < 104 ? 0 : t - 88);
     else if (t < 252) {
       const [wind, hit] = u.flurry[beat % u.flurry.length]!;
       const pose = POSES[inBeat < 4 ? wind : hit] as Pose;
