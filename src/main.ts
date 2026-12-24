@@ -48,8 +48,8 @@ function startApp(renderer: THREE.WebGLRenderer): void {
   music.setVolume(settings.music);
   sfx.picks = settings.hitSounds;
   sfx.load();
-  addEventListener('pointerdown', () => sfx.unlock(), true);
-  addEventListener('keydown', () => sfx.unlock(), true);
+  // 아이폰은 손가락을 누를 때가 아니라 뗄 때만 소리를 켤 수 있어서 둘 다 듣는다.
+  for (const on of ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown']) addEventListener(on, () => sfx.unlock(), true);
   document.addEventListener('click', (e) => { if ((e.target as Element).closest('button:not([data-pick], .mix)')) sfx.ui((e.target as Element).closest('.ink') !== null); });
 
   const resize = () => {
@@ -64,6 +64,10 @@ function startApp(renderer: THREE.WebGLRenderer): void {
   };
 
   const goTitle = () => showOnly('title');
+  // 아이폰은 웹페이지가 스스로 전체 화면을 켤 수 없어서 홈 화면에 추가하는 방법을 알려 준다.
+  const install = document.querySelector<HTMLElement>('.install')!;
+  install.hidden = !/iPhone|iPod/.test(navigator.userAgent) || /CriOS|FxiOS/.test(navigator.userAgent) || matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches || (navigator as { standalone?: boolean }).standalone === true;
+  install.querySelector('button')!.onclick = () => { install.hidden = true; };
   const goSetup = () => {
     run = null;
     buildSetup(setup, portraits, () => fade(fight), goTitle);
@@ -231,7 +235,7 @@ function startApp(renderer: THREE.WebGLRenderer): void {
   addEventListener('keydown', (e) => { if (e.code === 'Escape' && battle && !battle.paused) pause(); });
   document.addEventListener('visibilitychange', () => {
     // 다른 탭으로 가면 전투도 음악도 멈춘다.
-    if (document.hidden) { pause(); void sfx.context?.suspend(); } else void sfx.context?.resume();
+    if (document.hidden) { pause(); void sfx.context?.suspend(); } else sfx.context?.resume().catch(() => {});
   });
   addEventListener('resize', resize);
   document.querySelector<HTMLElement>('[data-go=setup]')!.onclick = goSetup;

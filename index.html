@@ -7,6 +7,13 @@
     <meta name="description" content="열두 공명기가 맞붙는 3D 로봇 대전 격투 게임" />
     <title>강철공명</title>
     <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+    <!-- 홈 화면에 추가하면 주소창 없이 전체 화면으로 열린다. -->
+    <link rel="manifest" href="./app.webmanifest" />
+    <link rel="apple-touch-icon" href="./icon-180.png" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="강철공명" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   </head>
   <body>
     <canvas id="stage" aria-hidden="true"></canvas>
@@ -24,6 +31,7 @@
         <button class="line" data-go="settings">설정</button>
         <button class="line" data-go="sounds">소리 고르기</button>
         <a class="line" href="viewer/">기체 보기</a>
+        <p class="install" hidden><span>화면이 좁나요? 사파리의 <b>공유</b> 버튼 → <b>홈 화면에 추가</b>로 열면 전체 화면이 됩니다</span><button type="button">닫기</button></p>
       </nav>
     </main>
     <section id="setup" class="screen sheet" hidden></section>

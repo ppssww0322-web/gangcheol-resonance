@@ -89,6 +89,10 @@ h1 {
 
 /* 폰 가로 화면: 버튼 네 개를 한 줄에 놓아 세로 문구를 가리지 않게 한다. */
 @media (max-height: 480px) {
-  .menu { gap: 8px; max-width: 64vw; }
-  .menu button { padding-left: 12px; padding-right: 12px; }
+  .menu { gap: 8px; max-width: 76vw; }
+  .menu button, .menu a { padding-left: 11px; padding-right: 11px; }
 }
+@media (max-height: 340px) { .intro { display: none; } }
+.install { display: flex; align-items: center; gap: 10px; padding-left: 12px; background: rgb(216 219 214 / 92%); font-size: 13px; line-height: 1.4; word-break: keep-all; }
+.install[hidden] { display: none; }
+.install button { flex: none; min-width: 44px; min-height: 44px; text-decoration: underline; }

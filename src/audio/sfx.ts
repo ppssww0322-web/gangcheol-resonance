@@ -46,7 +46,14 @@ export class Sfx {
 
   /** 브라우저 규칙상 첫 클릭·터치 뒤에 불러야 소리가 난다. */
   unlock(): void {
-    if (this.ctx) return void this.ctx.resume();
+    if (this.ctx) {
+      // 아이폰은 전화나 다른 앱을 다녀오면 'interrupted'가 된다. 'running'이 아니면 다시 켠다.
+      if (this.ctx.state !== 'running') this.ctx.resume().catch(() => {});
+      return;
+    }
+    // 아이폰은 무음 모드에서 웹 소리를 끈다. 영상처럼 '재생'으로 알리면 무음 모드에서도 난다.
+    const session = (navigator as { audioSession?: { type: string } }).audioSession;
+    if (session) try { session.type = 'playback'; } catch { /* 지원하지 않는 버전은 그대로 둔다. */ }
     try { this.ctx = new AudioContext({ latencyHint: 'interactive' }); } catch { return; }
     const c = this.ctx;
     const squeeze = c.createDynamicsCompressor();
