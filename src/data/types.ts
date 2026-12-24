@@ -52,6 +52,8 @@ export interface Move {
     readonly at: number; readonly kind: string; readonly spread: number;
     /** 나타나는 자리: 앞쪽 거리(기본 0.9m). foe면 그 순간 상대가 서 있는 자리에 나타난다. */
     readonly ahead?: number; readonly foe?: boolean;
+    /** 상대를 둘러싼 자리(spread 방향으로 ahead 거리)에 나타나 안쪽을 겨눈다. */
+    readonly around?: boolean;
   }[];
   /** 파고들 때 상대와 벌려 두는 거리. 창처럼 긴 무기는 크게 잡는다. 기본은 battle.ts의 STRIKE_GAP. */
   readonly gap?: number;
@@ -71,6 +73,9 @@ export interface Move {
   readonly cost?: number;
 }
 
+/** 날아가는 것의 생김새. */
+export type ShotLook = 'fist' | 'petal' | 'hoop' | 'slag' | 'shard' | 'feather' | 'crescent' | 'bullet' | 'mine' | 'spark' | 'thunder' | 'flame' | 'plume' | 'twister' | 'gust' | 'card' | 'foxfire' | 'ripple' | 'tide' | 'disc' | 'dark' | 'arc';
+
 export interface ProjectileKind {
   readonly speed: number;
   /** 프레임마다 상대 쪽으로 꺾이는 각도. 0이면 직진. */
@@ -86,8 +91,20 @@ export interface ProjectileKind {
   /** 매 프레임 상대를 끌어당기는 속도. pullRange 안에서만 듣는다. */
   readonly pull?: number;
   readonly pullRange?: number;
-  /** 그리는 모양: 얼음·바위 기둥, 번개, 검은 구슬. 없으면 날아가는 탄. */
-  readonly look?: 'spike' | 'bolt' | 'orb' | 'lava';
+  /** 나타난 뒤 이 프레임 동안 멈춰 있다가 출발한다. */
+  readonly hold?: number;
+  /** 이 프레임이 지나면 주인에게 되돌아온다. 돌아오는 길에도 맞는다. */
+  readonly back?: number;
+  /** 주인 둘레를 이 거리에서 돈다. 주인이 맞으면 사라진다. speed는 한 프레임에 도는 각도가 된다. */
+  readonly orbit?: number;
+  /** 덫: 상대가 이 거리 안에 들어오면 터진다. */
+  readonly mine?: number;
+  /** 제자리에서 사방으로 번지는 고리. speed가 번지는 빠르기다. 뛰면 피한다. */
+  readonly ring?: boolean;
+  /** 옆으로 넓은 벽의 반쪽 폭. 옆으로는 피하기 어렵고 뛰면 피한다. */
+  readonly width?: number;
+  /** 그리는 모양. spike·bolt·orb·lava는 바닥에서 터지는 것이고 나머지는 날아가거나 놓이는 것이다. */
+  readonly look?: 'spike' | 'bolt' | 'orb' | 'lava' | ShotLook;
   /** 몇 번까지 맞는지와 그 간격. */
   readonly times: number;
   readonly every: number;

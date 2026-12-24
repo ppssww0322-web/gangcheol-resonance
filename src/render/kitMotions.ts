@@ -25,7 +25,7 @@ const TABLES: Readonly<Record<string, Table>> = {
     front: one('sideCh', 'sideKick'), body: a([['spearBack', 'thrustLow'], ['spearBack', 'thrust'], ['spearBack', 'thrustLow']]), spin: one('spearWindR', 'spearR', spin), charged: one('spearBack', 'thrustDeep'),
     quake: one('spearHigh', 'spearPlant', flip(1, 1.5)), sweep: one('spearLow', 'spearSweep', spin), neutral: one('spearHigh', 'spearDrop', flip(1, 0.7)), push: one('spearBack', 'thrustDeep'), pull: one('thrust', 'spearWindL'), launch: one('spearLow', 'spearUp', flip(-1, 0.7, 20)),
     dash: one('spearBack', 'thrust'), step: one('spearWindL', 'spearL'), a1: one('kneeUp', 'frontKick'), a2: one('spearWindR', 'spearR'), a3: one('spearHigh', 'spearDrop', flip(1, 0)),
-    shot: one('spearWindL', 'spearL'), skill1: a([['spearBack', 'thrust'], ['spearBack', 'thrustLow'], ['spearBack', 'thrustHigh'], ['spearBack', 'thrust'], ['spearBack', 'thrustLow'], ['spearBack', 'thrustDeep']]), skill2: one('spearHigh', 'spearPlant'), ult: one('spearBack', 'thrustDeep'),
+    shot: one('spearWindL', 'spearL'), skill1: { ...a([['spearBack', 'thrustDeep'], ['spearWindR', 'spearR']]), spin: 1 }, skill2: one('spearHigh', 'spearPlant'), ult: one('spearBack', 'thrustDeep'),
   },
   // 흑조: 쌍검
   h: {
@@ -33,7 +33,7 @@ const TABLES: Readonly<Record<string, Table>> = {
     front: one('kneeUp', 'knee'), body: a([['cutWindL', 'cutL'], ['cutWindR', 'cutR'], ['crossWind', 'crossCut']]), spin: a([['cutWindL', 'cutL'], ['cutWindR', 'cutR']], spin), charged: one('bladesUp', 'crossCut'),
     quake: one('bladesUp', 'bladesGround', flip(2, 1.7)), sweep: one('sweepWind', 'sweepR', spin), neutral: one('bladesUp', 'bladesDown', flip(1, 0.9)), push: one('crossWind', 'crossCut'), pull: one('crossCut', 'cutWindL'), launch: one('spearLow', 'riseCut', flip(-1, 0.9, 20)),
     dash: one('cutWindL', 'cutL'), step: one('cutWindR', 'cutR', spin), a1: one('cutWindR', 'cutR'), a2: a([['cutWindL', 'cutL'], ['cutWindR', 'cutR']]), a3: one('bladesUp', 'bladesDown', flip(1, 0)),
-    shot: one('cutWindR', 'featherThrow'), skill1: a([['crossWind', 'cutL'], ['cutWindR', 'crossCut']]), skill2: one('crossWind', 'featherThrow', spin), ult: one('crossWind', 'crossCut'),
+    shot: one('cutWindR', 'featherThrow'), skill1: a([['crossWind', 'cutL'], ['cutWindR', 'crossCut']]), skill2: one('crossWind', 'bladesUp', spin), ult: one('crossWind', 'crossCut'),
   },
   // 비아: 군화와 팔꿈치, 마무리는 포
   b: {
@@ -41,20 +41,20 @@ const TABLES: Readonly<Record<string, Table>> = {
     front: one('kneeUp', 'knee'), body: a([['roundChR', 'lowR'], ['sideCh', 'sideKick']]), spin: one('heelWind', 'heelL', spin), charged: one('gunSwingWind', 'shoulderGun'),
     quake: one('axeBack', 'heelDrop', flip(1, 1.4)), sweep: one('sweepWind', 'sweepR', spin), neutral: one('hammerBack', 'hammer', flip(1, 0.6)), push: one('gunSwingWind', 'shoulderGun'), pull: one('push', 'drag'), launch: one('crouch', 'flipKick', flip(-1, 0.9, 20)),
     dash: one('sideCh', 'sideKick'), step: one('roundChR', 'roundR'), a1: one('kneeUp', 'frontKick'), a2: one('roundChL', 'roundL'), a3: one('gunSwingWind', 'shoulderGun', flip(1, 0)),
-    shot: one('aimBack', 'aim'), skill1: one('shoulderGun', 'gunKick'), skill2: one('aimBack', 'order'), ult: one('kneeUp', 'bootStomp'),
+    shot: one('aimBack', 'aim'), skill1: one('shoulderGun', 'gunKick'), skill2: one('hammerBack', 'groundPunch'), ult: one('kneeUp', 'bootStomp'),
   },
   // 뇌진: 북 치기
   n: {
     l1: one('jabLBack', 'jabL'), l2: a([['crossRBack', 'crossR'], ['jabLBack', 'jabL']]), l3: a([['drumUp', 'drumL'], ['drumL', 'drumR'], ['drumR', 'drumL']]), l4: a([['hookLBack', 'bodyL'], ['crossRBack', 'bodyR'], ['hookLBack', 'hookL']]),
-    front: one('crossRBack', 'palmR'), body: a([['drumUp', 'drumR'], ['drumR', 'drumL'], ['drumL', 'drumR'], ['crossRBack', 'palmR']]), spin: one('heelWind', 'heelL', spin), charged: one('smashBack', 'palmR'),
+    front: one('crossRBack', 'palmR'), body: a([['drumUp', 'drumR'], ['drumR', 'drumL'], ['drumL', 'drumR'], ['crossRBack', 'palmR']]), spin: one('heelWind', 'heelL', spin), charged: one('thunderCall', 'thunderDrop'),
     quake: one('drumUp', 'slamDown', flip(2, 1.6)), sweep: one('sweepWind', 'sweepR', spin), neutral: one('drumUp', 'hammer', flip(1, 0.8)), push: one('smashBack', 'palmR'), pull: one('push', 'drag'), launch: one('crouch', 'flipKick', flip(-1, 1, 20)),
     dash: a([['jabLBack', 'jabL'], ['crossRBack', 'elbowR']]), step: a([['hookLBack', 'hookL'], ['crossRBack', 'crossR']]), a1: one('crossRBack', 'crossR'), a2: a([['drumUp', 'drumL'], ['drumL', 'drumR'], ['drumR', 'drumL']]), a3: one('drumUp', 'hammer', flip(1, 0)),
-    shot: one('crossRBack', 'palmR'), skill1: a([['drumUp', 'drumL'], ['drumL', 'drumR'], ['jabLBack', 'jabL'], ['crossRBack', 'crossR'], ['drumUp', 'drumL'], ['drumL', 'drumR'], ['hookLBack', 'bodyL'], ['crossRBack', 'bodyR'], ['upperBack', 'upperR']]), skill2: one('thunderCall', 'thunderDrop'), ult: one('smashBack', 'palmR'),
+    shot: one('crossRBack', 'palmR'), skill1: a([['drumUp', 'drumL'], ['drumL', 'drumR'], ['jabLBack', 'jabL'], ['crossRBack', 'crossR'], ['drumUp', 'drumL'], ['drumL', 'drumR'], ['hookLBack', 'bodyL'], ['crossRBack', 'bodyR'], ['upperBack', 'upperR']]), skill2: one('drumUp', 'slamDown', flip(0, 0.8)), ult: one('smashBack', 'palmR'),
   },
   // 미르: 발톱, 꼬리, 던지기
   m: {
     l1: one('clawWindL', 'clawL'), l2: one('clawWindR', 'clawR'), l3: a([['clawWindL', 'clawL'], ['jawWind', 'jaw']]), l4: one('clawWindR', 'clawR', spin),
-    front: one('jawWind', 'jaw'), body: a([['clawWindL', 'clawL'], ['clawWindR', 'clawR'], ['jawWind', 'jaw']]), spin: one('tailWind', 'tailLash', spin), charged: one('jawWind', 'push'),
+    front: one('jawWind', 'jaw'), body: a([['clawWindL', 'clawL'], ['clawWindR', 'clawR'], ['jawWind', 'jaw']]), spin: one('tailWind', 'tailLash', spin), charged: one('headWind', 'jaw'),
     quake: one('hammerBack', 'slamDown', flip(1, 1.5)), sweep: one('tailWind', 'tailLash', spin), neutral: one('hammerBack', 'hammer', flip(1, 0.6)), push: one('jawWind', 'push'), pull: one('tailWind', 'drag'), launch: one('upperBack', 'upperR'),
     dash: one('clawWindR', 'clawR'), step: one('clawWindL', 'clawL'), a1: one('clawWindL', 'clawL'), a2: one('clawWindR', 'clawR'), a3: one('hammerBack', 'hammer', flip(1, 0)),
     shot: one('headWind', 'headbutt'), skill1: a([['pushBack', 'grab'], ['hammerBack', 'slamDown']]), skill2: a([['tailWind', 'tailLash'], ['tailWind', 'tailLash']], { spin: 2 }), grab: a([['pushBack', 'grab'], ['hammerBack', 'toss']]), ult: one('pushBack', 'grab'),
@@ -62,10 +62,10 @@ const TABLES: Readonly<Record<string, Table>> = {
   // 나래: 발톱과 날개
   r: {
     l1: one('kneeUpL', 'frontKickL'), l2: a([['roundChR', 'roundR'], ['kneeUp', 'frontKick']]), l3: one('heelWind', 'heelL'), l4: one('axeBack', 'axe'),
-    front: one('kneeUp', 'knee'), body: a([['roundChL', 'lowL'], ['roundChR', 'roundR']]), spin: a([['wingWind', 'wingCut'], ['wingWind', 'wingCut']], spin), charged: one('nest', 'sideKick'),
+    front: one('kneeUp', 'knee'), body: a([['roundChL', 'lowL'], ['roundChR', 'roundR']]), spin: a([['wingWind', 'wingCut'], ['wingWind', 'wingCut']], spin), charged: one('wingWind', 'wingCut', spin),
     quake: one('talonUp', 'heelDrop', flip(2, 1.9)), sweep: one('nest', 'wingCut', spin), neutral: one('axeBack', 'axe', flip(1, 1)), push: one('talonUp', 'sideKick'), pull: one('frontKick', 'hookBack'), launch: one('crouch', 'flipKick', flip(-1, 1.2, 22)),
     dash: one('talonUp', 'talon'), step: one('roundChL', 'roundL', spin), a1: a([['kneeUp', 'frontKick'], ['kneeUpL', 'frontKickL']]), a2: a([['roundChR', 'roundR'], ['roundChL', 'roundL'], ['sideCh', 'sideKick']]), a3: one('talonUp', 'talon', flip(1, 0)),
-    shot: one('wingWind', 'wingCut'), skill1: one('talonUp', 'talon'), skill2: one('talonUp', 'hover'), ult: one('talonUp', 'talon'),
+    shot: one('wingWind', 'wingCut'), skill1: one('talonUp', 'talon'), skill2: one('nest', 'spread', spin), ult: one('talonUp', 'talon'),
   },
   // 은월: 할퀴기와 속임수
   e: {
@@ -73,20 +73,20 @@ const TABLES: Readonly<Record<string, Table>> = {
     front: one('sideCh', 'sideKick'), body: a([['rakeWindL', 'rakeL'], ['rakeWindR', 'rakeR'], ['pounceWind', 'pounce']]), spin: one('rakeWindL', 'rakeL', spin), charged: one('pounceWind', 'pounce'),
     quake: one('pounceWind', 'pounceLow', flip(2, 1.6)), sweep: one('sweepWind', 'sweepR', spin), neutral: one('pounceWind', 'pounce', flip(1, 0.8)), push: one('pounceWind', 'pounce'), pull: one('pounce', 'drag'), launch: one('crouch', 'flipKick', flip(-1, 0.9, 20)),
     dash: one('pounceWind', 'pounce'), step: one('rakeWindL', 'rakeL', spin), a1: one('rakeWindR', 'rakeR'), a2: a([['rakeWindL', 'rakeL'], ['rakeWindR', 'rakeR']]), a3: one('pounceWind', 'pounce', flip(1, 0)),
-    shot: one('rakeWindR', 'rakeR'), skill1: one('mask', 'upperR'), clone: one('rakeWindL', 'rakeL'), skill2: one('mask', 'bow'), ult: one('pounceWind', 'pounce'),
+    shot: one('rakeWindR', 'rakeR'), skill1: one('mask', 'pounce', flip(1, 0.6)), clone: one('rakeWindL', 'rakeL'), skill2: one('mask', 'bow'), ult: one('pounceWind', 'pounce'),
   },
   // 여울: 방패
   w: {
     l1: one('bashWindL', 'bashL'), l2: one('bashWindR', 'bashR'), l3: a([['bashWindL', 'bashL'], ['gate', 'gatePush']]), l4: one('bashWindR', 'bashR', spin),
-    front: one('gate', 'gatePush'), body: a([['bashWindL', 'bashL'], ['bashWindR', 'bashR']]), spin: a([['bashWindL', 'bashL'], ['bashWindR', 'bashR']], spin), charged: one('gate', 'gatePush'),
+    front: one('gate', 'gatePush'), body: a([['bashWindL', 'bashL'], ['bashWindR', 'bashR']]), spin: a([['bashWindL', 'bashL'], ['bashWindR', 'bashR']], spin), charged: one('bashWindR', 'bashR', spin),
     quake: one('gateHigh', 'slamDown', flip(1, 1.3)), sweep: one('sweepWind', 'sweepR', spin), neutral: one('gateHigh', 'gateDrop', flip(1, 0.6)), push: one('gate', 'gatePush'), pull: one('frontKick', 'hookBack'), launch: one('upperBack', 'tideUp'),
     dash: one('gate', 'gatePush'), step: one('bashWindL', 'bashL'), a1: one('bashWindL', 'bashL'), a2: one('bashWindR', 'bashR'), a3: one('gateHigh', 'gateDrop', flip(1, 0)),
-    shot: one('bashWindR', 'bashR'), skill1: a([['gate', 'gatePush'], ['bashWindR', 'bashR']]), skill2: one('gate', 'gate'), riposte: one('gate', 'tideUp', spin), ult: one('gate', 'gatePush'),
+    shot: one('bashWindR', 'bashR'), skill1: one('gateHigh', 'gatePush'), skill2: one('gate', 'gate'), riposte: one('gate', 'tideUp', spin), ult: one('gate', 'gatePush'),
   },
   // 태황: 손짓과 중력
   t: {
     l1: one('scornWind', 'scorn'), l2: one('pressWind', 'press'), l3: one('hookLBack', 'hookL'), l4: one('scornWind', 'scorn', spin),
-    front: one('stompWind', 'bootStomp'), body: a([['hookLBack', 'bodyL'], ['pressWind', 'press']]), spin: one('scornWind', 'scorn', spin), charged: one('summon', 'push'),
+    front: one('stompWind', 'bootStomp'), body: a([['hookLBack', 'bodyL'], ['pressWind', 'press']]), spin: one('scornWind', 'scorn', spin), charged: a([['push', 'drag'], ['summon', 'push']]),
     quake: one('hammerBack', 'groundPunch', flip(1, 1.7)), sweep: one('stompWind', 'stomp'), neutral: one('pressWind', 'press', flip(0, 0.7)), push: one('summon', 'push'), pull: one('push', 'drag'), launch: one('upperBack', 'lift'),
     dash: one('smashBack', 'overR'), step: one('scornWind', 'scorn'), a1: one('scornWind', 'scorn'), a2: one('pressWind', 'press'), a3: one('hammerBack', 'hammer', flip(1, 0)),
     shot: one('pressWind', 'press'), skill1: one('summon', 'collapse'), skill2: one('summon', 'press'), ult: one('pressWind', 'press'),
@@ -103,7 +103,7 @@ export const KIT_STYLES: Readonly<Record<string, Style>> = {
     awaken: [[0, 'sleep', 0.24], [16, 'erupt', 0.4], [30, 'roar', 0.5]],
   },
   seolrin: {
-    idle: 'idleSpear', charge: 'frost', side: 'slide', gait: gait({ open: 18, arm: 10, elbow: -44, swing: 26, flow: 0.4, lean: 0.8, stride: 0.94, bounce: 0.03, wrist: [-8, 78] }),
+    idle: 'idleSpear', charge: 'frost', side: 'slide', gait: gait({ open: 18, arm: 10, elbow: -44, swing: 9, flow: 0.4, lean: 0.8, stride: 0.94, bounce: 0.03, wrist: [-8, 78] }),
     intro: [[0, 'spearRest', 1], [30, 'spearHigh', 0.2], [48, 'spearL', 0.4, 1], [86, 'idleSpear', 0.16]],
     win: [[0, 'spearHigh', 0.16], [24, 'spearSweep', 0.3, 1], [64, 'spearRest', 0.1]],
     awaken: [[0, 'frost', 0.24], [16, 'spearPlant', 0.5]],

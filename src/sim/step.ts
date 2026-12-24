@@ -2,7 +2,7 @@ import { ASSISTS } from '../data/assists';
 import * as B from '../data/battle';
 import { CHARACTERS } from '../data/characters';
 import { DASH_HIT, MOVES, PROJECTILES } from '../data/moves';
-import type { Character, Hit, Move, RouteKey } from '../data/types';
+import type { Character, Hit, Move, ProjectileKind, RouteKey } from '../data/types';
 import { angleOf, clamp, cos, div, length, ONE, sin, turnDiff, turnToward } from './fixed';
 import { BTN, buttonsOf, dirOf, packInput, powerOf } from './input';
 import { type BattleEvent, type BattleState, cloneState, type Fighter, type FighterState } from './state';
@@ -492,7 +492,8 @@ function advanceAttack(s: BattleState, i: number, f: Fighter, foe: Fighter, inpu
     if (c.at !== f.t) continue;
     const yaw = yawTo(foe, f) + c.angle;
     const p = { x: foe.x + div(cos(yaw) * 17000, ONE), y: 0, z: foe.z + div(sin(yaw) * 17000, ONE) };
-    s.assists.push({ owner: i, id: f.char, slot, move: c.move, ...p, facing: yawTo(p, foe), t: 0, hitMask: 0 });
+    // 2번 자리는 지원 기체가 쓰므로 셋째 분신은 3번에 선다.
+    s.assists.push({ owner: i, id: f.char, slot: slot < 2 ? slot : slot + 1, move: c.move, ...p, facing: yawTo(p, foe), t: 0, hitMask: 0 });
     emit(s, 'sub', i, p, 1);
   }
 
@@ -558,6 +559,15 @@ function fire(s: BattleState, owner: number, from: { x: number; y: number; z: nu
   const ahead = shot.ahead ?? 9000;
   const base = shot.foe ? foe : from;
   const far = shot.foe ? shot.ahead ?? 0 : ahead;
+  if (shot.around) {
+    s.projectiles.push({
+      id: s.nextId++, owner, kind: shot.kind,
+      x: foe.x + div(cos(yaw) * ahead, ONE), y: foe.y + 10000, z: foe.z + div(sin(yaw) * ahead, ONE),
+      yaw: (yaw + 512) & 1023, vy: 0, t: 0, left: kind.times, wait: 0,
+    });
+    emit(s, 'shot', owner, from, 1, shot.kind, yaw);
+    return;
+  }
   s.projectiles.push({
     id: s.nextId++, owner, kind: shot.kind,
     x: base.x + div(cos(yaw) * far, ONE), y: kind.ground ? 0 : from.y + 12000, z: base.z + div(sin(yaw) * far, ONE),
@@ -665,6 +675,30 @@ function stepProjectiles(s: BattleState): void {
     const foe = s.fighters[1 - p.owner]!;
     p.t++;
     if (p.wait > 0) p.wait--;
+    const owner = s.fighters[p.owner]!;
+    if (kind.orbit) {
+      if (isHurt(owner) || owner.st === 'down') { p.left = 0; emit(s, 'fizzle', p.owner, p); continue; }
+      p.yaw = (p.yaw + kind.speed) & 1023;
+      p.x = owner.x + div(cos(p.yaw) * kind.orbit, ONE);
+      p.z = owner.z + div(sin(p.yaw) * kind.orbit, ONE);
+      p.y = owner.y + 10000;
+      continue;
+    }
+    if (kind.mine) {
+      // vy는 덫이 밟혔는지 적어 두는 자리로 쓴다. 날아가지 않으므로 겹치지 않는다.
+      if (!p.vy && p.t > 14 && foe.y < 9000 && foe.inv === 0 && length(p.x - foe.x, p.z - foe.z) < kind.mine) {
+        p.vy = 1;
+        p.t = kind.life - 5;
+        emit(s, 'quake', p.owner, p, div(kind.radius, 1000), p.kind, p.yaw);
+      }
+      continue;
+    }
+    if (kind.ring || p.t <= (kind.hold ?? 0)) continue;
+    if (kind.back && p.t >= kind.back) {
+      if (p.t === kind.back) p.left = kind.times;
+      p.yaw = yawTo(p, owner);
+      if (length(p.x - owner.x, p.z - owner.z) < 9000) { p.left = 0; continue; }
+    }
     if (kind.arm === p.t && kind.ground) emit(s, 'quake', p.owner, p, div(kind.radius, 1000), p.kind, p.yaw);
     if (kind.pull && foe.inv === 0 && !foe.locked && foe.st !== 'down' && foe.st !== 'getup') {
       const dist = length(p.x - foe.x, p.z - foe.z);
@@ -676,7 +710,7 @@ function stepProjectiles(s: BattleState): void {
     }
     if (kind.turn && p.left === kind.times) p.yaw = turnToward(p.yaw, yawTo(p, foe), kind.turn);
     // 이미 맞히기 시작한 큰 탄은 느려져서 여러 번 때린다.
-    const speed = p.left < kind.times ? div(kind.speed, 4) : kind.speed;
+    const speed = p.left < kind.times && !kind.back ? div(kind.speed, 4) : kind.speed;
     p.x += div(cos(p.yaw) * speed, ONE);
     p.z += div(sin(p.yaw) * speed, ONE);
     if (kind.ground) p.y = 0;
@@ -710,6 +744,19 @@ function inReach(src: { x: number; y: number; z: number }, yaw: number, hit: Hit
   const ahead = div(dx * cos(yaw) + dz * sin(yaw), ONE);
   const side = Math.abs(div(dz * cos(yaw) - dx * sin(yaw), ONE));
   return ahead > -4000 && ahead <= hit.reach + BODY && side <= hit.width + BODY && Math.abs(foe.y - src.y) <= hit.height;
+}
+
+/** 발사체가 상대에게 닿았는지. 고리는 번진 둘레에서, 넓은 벽은 폭 전체에서 닿는다. */
+function shotTouches(p: BattleState['projectiles'][number], kind: ProjectileKind, foe: Fighter): boolean {
+  if (kind.mine && !p.vy) return false;
+  const dist = length(p.x - foe.x, p.z - foe.z);
+  if (kind.ring) return foe.y < 7000 && Math.abs(dist - p.t * kind.speed) < kind.radius + BODY;
+  if (Math.abs(p.y - foe.y - 10000) > kind.radius + 11000) return false;
+  if (!kind.width) return dist <= kind.radius + BODY;
+  const dx = foe.x - p.x;
+  const dz = foe.z - p.z;
+  if (kind.ground && foe.y > 11000) return false;
+  return Math.abs(div(dx * cos(p.yaw) + dz * sin(p.yaw), ONE)) <= kind.radius + BODY && Math.abs(div(dz * cos(p.yaw) - dx * sin(p.yaw), ONE)) <= kind.width + BODY;
 }
 
 /** 양쪽의 판정을 먼저 모두 모은 뒤 한꺼번에 적용한다. 먼저 계산되는 쪽이 유리하지 않게 하기 위해서다. */
@@ -772,8 +819,8 @@ function resolveHits(s: BattleState): void {
   for (const p of s.projectiles) {
     const kind = PROJECTILES[p.kind]!;
     const foe = s.fighters[1 - p.owner]!;
-    if (p.wait > 0 || p.t < (kind.arm ?? 0) || length(p.x - foe.x, p.z - foe.z) > kind.radius + BODY || Math.abs(p.y - foe.y - 10000) > kind.radius + 11000) continue;
-    pending.push({ by: p.owner, hit: kind.hit, src: p, yaw: p.yaw, apply: (r) => { if (r) { p.left--; p.wait = kind.every; } } });
+    if (p.wait > 0 || p.left <= 0 || p.t < (kind.arm ?? 0) || !shotTouches(p, kind, foe)) continue;
+    pending.push({ by: p.owner, hit: kind.hit, src: p, yaw: kind.ring || kind.mine ? yawTo(p, foe) : p.yaw, apply: (r) => { if (r) { p.left--; p.wait = kind.every; } } });
   }
   // 같은 프레임에 서로 필살기가 맞으면 하나만 컷신이 된다.
   for (const p of pending) p.apply(s.cut ? 0 : applyHit(s, p.by, p.hit, p.src, p.yaw));

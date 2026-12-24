@@ -84,12 +84,12 @@ describe('12기', () => {
 });
 
 describe('기체만의 규칙', () => {
-  it('은월의 분신은 두 기가 나왔다가 사라진다', () => {
+  it('은월의 분신은 세 기가 나왔다가 사라진다', () => {
     let s = ready('eunwol', 'gangrim', 3);
     let most = 0;
     const button = CHARACTERS['eunwol']!.skills.findIndex((m) => MOVES[m]!.clones) ? BTN.skill2 : BTN.skill1;
     for (const [a, b] of [...press(button), ...none(120)]) { s = step(s, a, b); most = Math.max(most, new Set(s.assists.map((x) => x.slot)).size); }
-    expect(most).toBe(2);
+    expect(most).toBe(3);
     expect(s.assists).toHaveLength(0);
   });
   it('여울은 맞는 순간 받아넘기고 되친다. 아무도 안 때리면 빈틈만 남는다', () => {

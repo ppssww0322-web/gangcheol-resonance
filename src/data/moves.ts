@@ -63,8 +63,8 @@ const CORE: Readonly<Record<string, Move>> = {
     total: 60, cancel: 42, cost: 250, lunge: { from: 7, to: 38, speed: 3200 },
     hits: [light({ area: 'jawL', feel: 'foot', from: 11, to: 15, damage: 210, stun: 26 }), light({ area: 'jawR', feel: 'foot', from: 17, to: 20, damage: 210, stun: 26 }), light({ area: 'jawL', feel: 'foot', from: 23, to: 26, damage: 210, stun: 26 }), light({ area: 'jawL', feel: 'foot', from: 29, to: 32, damage: 210, stun: 26 }), heavy({ area: 'chin', feel: 'foot', from: 37, to: 40, damage: 970, react: 'launch', push: 900, lift: 3300, stop: 14, guard: 200 })],
   },
-  // 스킬 2: 부채꼴 불꽃 날 5개
-  y_skill2: { total: 48, cancel: 38, cost: 250, hits: [], shots: [-44, -22, 0, 22, 44].map((spread) => ({ at: 19, kind: 'y_blade', spread })) },
+  // 스킬 2: 불꽃 고리를 차 보낸다. 끝까지 갔다가 되돌아오며 등 뒤에서 또 친다
+  y_skill2: { total: 48, cancel: 38, cost: 250, hits: [], shots: [{ at: 17, kind: 'y_hoop', spread: 0 }] },
   y_ult: { total: 74, cancel: 999, cost: 600, lunge: { from: 20, to: 44, speed: 5000 }, hits: [heavy({ area: 'gut', feel: 'foot', from: 22, to: 44, damage: 340, reach: 2.2 * M, react: 'stagger', stop: 17, guard: 350, ult: true })] },
 
   // ── 공용 잡기: 붙잡은 뒤 던진다. 가드를 무시하지만 첫 동작이 느리다 ──
@@ -94,10 +94,10 @@ export const MOVES: Readonly<Record<string, Move>> = { ...ALL, ...Object.fromEnt
 export const DASH_HIT: Hit = light({ from: 0, damage: 180, stun: 30, push: 500, stop: 6, guard: 60 });
 
 const CORE_PROJECTILES: Readonly<Record<string, ProjectileKind>> = {
-  g_bolt: { speed: 4300, turn: 3, life: 70, radius: 0.35 * M, small: true, times: 1, every: 1, hit: light({ feel: 'blast', from: 0, damage: 150, stun: 15, push: 400, stop: 2, guard: 25 }) },
-  y_petal: { speed: 4700, turn: 4, life: 66, radius: 0.35 * M, small: true, times: 1, every: 1, hit: light({ feel: 'blast', from: 0, damage: 150, stun: 14, push: 400, stop: 2, guard: 25 }) },
+  g_bolt: { speed: 4300, turn: 3, life: 70, radius: 0.35 * M, small: true, look: 'fist', times: 1, every: 1, hit: light({ feel: 'blast', from: 0, damage: 150, stun: 15, push: 400, stop: 2, guard: 25 }) },
+  y_petal: { speed: 4700, turn: 4, life: 66, radius: 0.35 * M, small: true, look: 'petal', times: 1, every: 1, hit: light({ feel: 'blast', from: 0, damage: 150, stun: 14, push: 400, stop: 2, guard: 25 }) },
   g_rift: { speed: 3700, turn: 3, life: 52, radius: 0.9 * M, small: false, ground: true, times: 1, every: 1, hit: heavy({ area: 'gut', feel: 'blast', from: 0, damage: 1600, react: 'launch', push: 900, lift: 3300, stop: 13, guard: 280 }) },
-  y_blade: { speed: 3900, turn: 2, life: 60, radius: 0.55 * M, small: false, times: 1, every: 1, hit: light({ feel: 'blast', from: 0, damage: 470, stun: 34, push: 700, stop: 4, guard: 70 }) },
+  y_hoop: { speed: 4300, turn: 2, life: 110, back: 24, radius: 0.85 * M, small: false, look: 'hoop', times: 2, every: 7, hit: light({ feel: 'blast', from: 0, damage: 470, stun: 40, push: 300, stop: 5, guard: 70 }) },
 };
 const KINDS: Readonly<Record<string, ProjectileKind>> = { ...CORE_PROJECTILES, ...KIT_PROJECTILES };
 export const PROJECTILES: Readonly<Record<string, ProjectileKind>> = { ...KINDS, ...Object.fromEntries(Object.entries(KINDS).map(([id, k]) => [`help_${id}`, { ...k, hit: { ...k.hit, damage: Math.round((k.hit.damage * HELP_POWER) / 1000) * 10 } }])) };
