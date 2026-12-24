@@ -159,7 +159,7 @@ export class TalkView {
       this.ticks++;
       this.cast.forEach((c, i) => {
         const mine = c.id === this.line.who;
-        c.animator.tickTalk(c.id, this.ticks, mine ? this.line.gesture : '', mine && speaking, c.fallen, i === 0 ? -1 : 1);
+        c.animator.tickTalk(c.id, this.ticks, mine ? this.line.gesture : '', mine && speaking, c.fallen, i === 0 ? -1 : 1, !mine && this.line.who ? this.line.gesture || '고개' : '');
       });
     }
     for (const c of this.cast) {

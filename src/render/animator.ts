@@ -549,7 +549,7 @@ export class Animator {
   }
 
   /** 대화 장면. t는 이 대사가 시작된 뒤 지난 프레임, away는 고개를 돌릴 쪽(카메라가 있는 쪽). */
-  tickTalk(char: string, t: number, gesture: Gesture | '', speaking: boolean, fallen: boolean, away: number): void {
+  tickTalk(char: string, t: number, gesture: Gesture | '', speaking: boolean, fallen: boolean, away: number, heard: Gesture | '' = ''): void {
     this.grounded = true;
     this.clock++;
     this.air = false;
@@ -574,6 +574,13 @@ export class Animator {
     c('armL').x += Math.sin(s * 0.06 - 0.8) * 0.14;
     c('armR').x += Math.sin(s * 0.06 - 1.1) * 0.14;
     c('head').y += Math.sin(s * 0.021) * 0.14;
+    // 듣는 쪽: 잠깐 뒤에 반응한다. 상대가 고개를 숙이거나 돌리면 살피듯 기울이고, 손짓하면 가슴을 젖히고, 그 밖에는 작게 끄덕인다.
+    if (heard && t > 22 && t < 78) {
+      const k = Math.sin(((t - 22) / 56) * Math.PI);
+      if (heard === '숙임' || heard === '외면') { c('head').z += k * 0.9; c('neck').x += k * 0.6; c('chest').x += k * 0.4; }
+      else if (heard === '가리킴' || heard === '주먹') { c('chest').x -= k * 0.8; c('head').x += k * 0.5; }
+      else c('head').x += Math.sin(((t - 22) / 28) * Math.PI) ** 2 * 1.3;
+    }
     if (speaking) {
       c('head').x += (Math.sin(s * 0.31) + Math.sin(s * 0.47)) * 0.24;
       c('head').z += Math.sin(s * 0.19) * 0.16;

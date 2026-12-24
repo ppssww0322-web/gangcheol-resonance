@@ -7,7 +7,9 @@ import { TalkView } from '../render/talkView';
 
 export interface TalkScene { readonly stage: StageId; readonly cast: readonly string[]; readonly lines: readonly Line[]; /** 져서 무릎을 꿇은 기체. */ readonly fallen?: string }
 /** 1초에 나타나는 글자 수. */
-const SPEED = 34;
+const SPEED = 30;
+/** 쉼표나 마침표 뒤에서 말이 쉬는 시간(초). */
+const REST: Readonly<Record<string, number>> = { ',': 0.16, '.': 0.3, '?': 0.32, '!': 0.24, '…': 0.4 };
 const NEXT_KEYS = new Set(['Enter', 'Space', 'KeyJ', 'ArrowRight']);
 
 /** 대화 장면의 글과 조작. 누르면 다음 대사, 건너뛰기, 지난 대사 보기. */
@@ -16,6 +18,7 @@ export class Talk {
   readonly view: TalkView;
   index = -1;
   private shown = 0;
+  private rest = 0;
   private ended = false;
   private readonly name: HTMLElement;
   private readonly text: HTMLElement;
@@ -71,6 +74,7 @@ export class Talk {
     const line = this.scene.lines[++this.index];
     if (!line) return this.finish();
     this.shown = 0;
+    this.rest = 0;
     this.name.textContent = line.who ? CHARACTERS[line.who]!.name : '';
     this.box.dataset['side'] = !line.who ? 'none' : line.who === this.scene.cast[0] ? 'left' : 'right';
     this.view.say(line);
@@ -96,8 +100,17 @@ export class Talk {
   frame(dt: number): void {
     const line = this.scene.lines[this.index];
     const talking = !!line && this.shown < line.text.length;
-    if (talking && this.log.hidden) { this.shown = Math.min(line.text.length, this.shown + dt * SPEED); this.paint(); }
-    this.view.render(dt, talking);
+    if (talking && this.log.hidden) {
+      if (this.rest > 0) this.rest -= dt;
+      else {
+        const before = Math.floor(this.shown);
+        // 한 번에 한 글자까지만 나아가야 쉬는 자리를 지나치지 않는다.
+        this.shown = Math.min(line.text.length, before + 1, this.shown + dt * SPEED);
+        if (Math.floor(this.shown) > before) this.rest = REST[line.text[before]!] ?? 0;
+        this.paint();
+      }
+    }
+    this.view.render(dt, talking && this.rest <= 0);
   }
 
   resize(w: number, h: number): void { this.view.resize(w, h); }
