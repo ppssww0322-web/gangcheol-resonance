@@ -35,6 +35,8 @@ export interface Fighter {
   esc: number;
   stun: number;
   inv: number;
+  /** 작은 탄에 굳지 않는 남은 시간. */
+  grit: number;
   /** 콤보 제한에 걸려 바닥에 닿을 때까지 무적. */
   locked: number;
   jumps: number;
@@ -111,7 +113,7 @@ function createFighter(char: string, x: number, facing: number): Fighter {
   return {
     char, x, y: 0, z: 0, vx: 0, vy: 0, vz: 0, facing, camYaw: facing,
     hp: MAX_HP, ki: START_KI, sub: MAX_SUB, guard: MAX_GUARD, guardWait: 0,
-    st: 'free', t: 0, move: '', hitMask: 0, connected: 0, lean: 0, after: 0, afterT: 0, esc: 0, dashIn: 0, stun: 0, inv: 0, locked: 0, jumps: 0,
+    st: 'free', t: 0, move: '', hitMask: 0, connected: 0, lean: 0, after: 0, afterT: 0, esc: 0, dashIn: 0, stun: 0, inv: 0, grit: 0, locked: 0, jumps: 0,
     held: 0, buf: 0, bufT: 0, subT: 0, comboHits: 0, comboDamage: 0, comboT: 0, sinceHit: 0, walled: 0,
     awaken: 0, awakenUsed: 0, cd1: 0, cd2: 0, maxCombo: 0,
   };

@@ -127,7 +127,8 @@ export function cpuInput(m: CpuMemory, s: BattleState, side: number): number {
       const way = pick(10);
       if (threat === 'attack' || way < 6) {
         m.hold = BTN.guard;
-        m.holdT = 26 + pick(24);
+        // 탄은 짧게만 막는다. 오래 막으면 연사에 갇힌다.
+        m.holdT = threat === 'shot' ? 12 + pick(10) : 26 + pick(24);
       } else {
         m.hold = 0;
         m.holdT = 26;
@@ -188,6 +189,13 @@ export function cpuInput(m: CpuMemory, s: BattleState, side: number): number {
     m.thinkT = Math.min(m.thinkT, 12);
     if (me.ki >= DASH_COST && roll(30)) return out(BTN.dash, 0, 0);
     if (me.ki >= STEP_COST * 3 && roll(lv.extend) && roll(40)) return packInput(BTN.dash, pick(2) ? 5 : 27, 2);
+    return packInput(0, m.dir, m.power);
+  }
+  // 탄이 계속 날아오면 멀리서 버티지 않고 돌진으로 뚫거나 비스듬히 달려든다.
+  if (seen.shot && roll(lv.combo)) {
+    if (me.ki >= DASH_COST && roll(70)) return out(BTN.dash, 0, 0);
+    m.dir = pick(2) ? 3 : 29;
+    m.thinkT = Math.min(m.thinkT, 14);
     return packInput(0, m.dir, m.power);
   }
   const plan = pick(100);

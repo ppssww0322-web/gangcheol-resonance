@@ -50,6 +50,9 @@ export const HIT_GRAVITY = 95;
 
 // ── 코어 대시 ──
 export const DASH_COST = 100;
+/** 작은 탄에 한 번 굳은 뒤 다시 굳지 않는 시간. 늘리면 원거리 연사를 뚫고 다가가기 쉬워진다. 그동안 탄 피해는 SHOT_WORN %만 들어간다. */
+export const SHOT_RESIST = 90;
+export const SHOT_WORN = 50;
 export const DASH_START = 6;
 /** 날아가는 최대 시간과 속도. 속도를 올리면 피하기 어려워진다. */
 export const DASH_TIME = 32;

@@ -114,6 +114,7 @@ function readButtons(f: Fighter, input: number): void {
 function tickGauges(s: BattleState, f: Fighter): void {
   f.t++;
   f.sinceHit++;
+  if (f.grit > 0) f.grit--;
   if (f.inv > 0) f.inv--;
   if (f.cd1 > 0) f.cd1--;
   if (f.cd2 > 0) f.cd2--;
@@ -721,12 +722,12 @@ function stepProjectiles(s: BattleState): void {
       p.y = Math.max(3000, p.y + (drop < 0 ? clamp(div(drop, steps), -4500, 0) : clamp(div(drop, 12), 0, 900)));
     }
   }
-  // 작은 탄은 큰 탄이나 상대 대시에 닿으면 사라진다.
+  // 작은 탄은 큰 탄이나 상대 돌진(준비 동작 포함)에 닿으면 사라진다.
   for (const p of s.projectiles) {
     if (!PROJECTILES[p.kind]!.small) continue;
     const near = (q: { x: number; y: number; z: number }, r: number) => length(p.x - q.x, p.z - q.z) < r && Math.abs(p.y - q.y) < 2 * M;
     const foe = s.fighters[1 - p.owner]!;
-    const eaten = (foe.st === 'dash' && foe.t > B.DASH_START && near(foe, 15000))
+    const eaten = (foe.st === 'dash' && near(foe, 15000))
       || s.projectiles.some((q) => q.owner !== p.owner && q.left > 0 && near(q, PROJECTILES[q.kind]!.radius + 4000));
     if (eaten) {
       p.left = 0;
@@ -736,7 +737,7 @@ function stepProjectiles(s: BattleState): void {
   s.projectiles = s.projectiles.filter((p) => p.left > 0 && p.t < PROJECTILES[p.kind]!.life && length(p.x, p.z) < B.ARENA + 2 * M);
 }
 
-interface PendingHit { by: number; hit: Hit; src: { x: number; y: number; z: number }; yaw: number; apply: (result: number) => void }
+interface PendingHit { by: number; hit: Hit; src: { x: number; y: number; z: number }; yaw: number; small?: boolean; apply: (result: number) => void }
 
 function inReach(src: { x: number; y: number; z: number }, yaw: number, hit: Hit, foe: Fighter): boolean {
   const dx = foe.x - src.x;
@@ -820,14 +821,14 @@ function resolveHits(s: BattleState): void {
     const kind = PROJECTILES[p.kind]!;
     const foe = s.fighters[1 - p.owner]!;
     if (p.wait > 0 || p.left <= 0 || p.t < (kind.arm ?? 0) || !shotTouches(p, kind, foe)) continue;
-    pending.push({ by: p.owner, hit: kind.hit, src: p, yaw: kind.ring || kind.mine ? yawTo(p, foe) : p.yaw, apply: (r) => { if (r) { p.left--; p.wait = kind.every; } } });
+    pending.push({ by: p.owner, hit: kind.hit, small: kind.small, src: p, yaw: kind.ring || kind.mine ? yawTo(p, foe) : p.yaw, apply: (r) => { if (r) { p.left--; p.wait = kind.every; } } });
   }
   // 같은 프레임에 서로 필살기가 맞으면 하나만 컷신이 된다.
-  for (const p of pending) p.apply(s.cut ? 0 : applyHit(s, p.by, p.hit, p.src, p.yaw));
+  for (const p of pending) p.apply(s.cut ? 0 : applyHit(s, p.by, p.hit, p.src, p.yaw, p.small));
 }
 
 /** 0 안 맞음, 1 맞음, 2 막힘, 3 버팀(아머) */
-function applyHit(s: BattleState, by: number, hit: Hit, src: { x: number; z: number }, yaw: number): number {
+function applyHit(s: BattleState, by: number, hit: Hit, src: { x: number; z: number }, yaw: number, small = false): number {
   const a = s.fighters[by]!;
   const v = s.fighters[1 - by]!;
   if (v.inv > 0 || v.locked || v.st === 'down' || v.st === 'getup' || v.st === 'ko' || s.phase !== 'fight') return 0;
@@ -870,6 +871,16 @@ function applyHit(s: BattleState, by: number, hit: Hit, src: { x: number; z: num
     s.hitstop = Math.max(s.hitstop, 4);
     emit(s, 'guard', 1 - by, at, 4, 'armor', yaw);
     return 3;
+  }
+
+  // 원거리 연사로 상대를 묶어 둘 수 없게, 작은 탄은 한동안 다시 굳히지 못한다. 기를 모으는 상대는 언제나 끊는다.
+  if (small) {
+    if (v.grit > 0 && v.st !== 'charge') {
+      v.hp = Math.max(1, v.hp - div(hit.damage * B.SHOT_WORN * power, 10000));
+      emit(s, 'guard', 1 - by, at, 2, 'armor', yaw);
+      return 3;
+    }
+    v.grit = B.SHOT_RESIST;
   }
 
   if (!isHurt(v)) v.comboHits = v.comboDamage = v.comboT = v.walled = 0;
