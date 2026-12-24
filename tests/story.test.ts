@@ -4,7 +4,9 @@ import { CHARACTER_IDS } from '../src/data/characters';
 import { homeOf, STAGE_IDS } from '../src/data/stages';
 import { ENDINGS, FINAL_WINS, OPENINGS, pairTalk, parseTalk, RIVAL_WINS } from '../src/data/story';
 import { PAIR_TALKS } from '../src/data/story/pairs';
+import { CHAPTERS, EPISODES } from '../src/data/story/episodes';
 import { createBattle } from '../src/sim/state';
+import { episodeSetup } from '../src/story';
 
 const pairs = CHARACTER_IDS.flatMap((a, i) => CHARACTER_IDS.slice(i + 1).map((b) => [a, b] as const));
 const isLong = (a: string, b: string) => rivalOf(a) === b || rivalOf(b) === a || finalOf(a) === b || finalOf(b) === a;
@@ -22,7 +24,7 @@ describe('대화', () => {
     expect(new Set(lines.map((l) => l.who))).toEqual(new Set([a, b]));
   });
   it('같은 대사를 두 번 쓰지 않는다', () => {
-    const all = [...Object.values(PAIR_TALKS), ...Object.values(RIVAL_WINS), ...Object.values(FINAL_WINS), ...Object.values(OPENINGS).map((t) => t.text), ...Object.values(ENDINGS).map((t) => t.text)].flatMap(parseTalk).map((l) => l.text).filter((t) => t.length > 4);
+    const all = [...Object.values(PAIR_TALKS), ...Object.values(RIVAL_WINS), ...Object.values(FINAL_WINS), ...Object.values(OPENINGS).map((t) => t.text), ...Object.values(ENDINGS).map((t) => t.text), ...EPISODES.flatMap((e) => [...e.before, ...e.after].map((b) => b.text))].flatMap(parseTalk).map((l) => l.text).filter((t) => t.length > 4);
     expect(all.filter((t, i) => all.indexOf(t) !== i)).toEqual([]);
     expect(all.filter((t) => t.length > 62)).toEqual([]);
   });
@@ -54,5 +56,37 @@ describe('아케이드', () => {
     const s = createBattle({ chars: ['taehwang', 'taehwang'], bossTough: BOSS_TOUGH });
     expect(s.fighters.map((f) => f.tough)).toEqual([100, BOSS_TOUGH]);
     expect(createBattle({ chars: ['gangrim', 'taehwang'] }).fighters[1].tough).toBe(100);
+  });
+});
+
+describe('스토리', () => {
+  it('5장 15전, SPEC의 순서대로', () => {
+    expect(CHAPTERS.map((c) => c.name)).toEqual(['깨어남', '공명제전', '균열', '진실', '하나와 열둘']);
+    expect(EPISODES.map((e) => `${e.mine}-${e.foe}`)).toEqual([
+      'gangrim-cheolsan', 'gangrim-yuhwa', 'yuhwa-narae', 'seolrin-noejin', 'noejin-bia', 'gangrim-heukjo', 'bia-eunwol', 'eunwol-mir',
+      'cheolsan-mir', 'narae-seolrin', 'yeoul-gangrim', 'heukjo-yeoul', 'mir-noejin', 'taehwang-heukjo', 'gangrim-taehwang',
+    ]);
+  });
+  it('12기를 모두 조작하고 스테이지 10곳이 모두 나온다', () => {
+    expect(new Set(EPISODES.map((e) => e.mine)).size).toBe(12);
+    expect(new Set(EPISODES.map((e) => e.stage)).size).toBe(10);
+  });
+  it.each(EPISODES.map((e) => [e.name, e] as const))('%s: 전투 앞뒤에 대화가 있고 등장인물이 맞다', (_, e) => {
+    expect(new Set([e.mine, e.foe, ...e.assists, ...e.foeAssists]).size).toBe(6);
+    // 싸우기 직전 토막은 싸우는 곳에서, 왼쪽이 플레이어다. 싸운 뒤 첫 토막은 진 쪽이 무릎을 꿇는다.
+    for (const b of [e.before.at(-1)!, e.after[0]!]) { expect(b.stage).toBe(e.stage); expect(b.cast).toEqual([e.mine, e.foe]); }
+    expect(e.after[0]!.fallen).toBe(e.foe);
+    for (const b of [...e.before, ...e.after]) {
+      const lines = parseTalk(b.text);
+      expect(lines.length).toBeLessThanOrEqual(12);
+      for (const l of lines) if (l.who) expect(b.cast).toContain(l.who);
+      for (const id of b.cast) expect(lines.some((l) => l.who === id)).toBe(true);
+    }
+  });
+  it('보스 보정은 마지막 편에만, 쉬움으로 도전하면 빠진다', () => {
+    expect(EPISODES.map((_, i) => episodeSetup(i, false).bossTough).filter(Boolean)).toEqual([BOSS_TOUGH]);
+    expect(episodeSetup(14, false).bossTough).toBe(BOSS_TOUGH);
+    expect(episodeSetup(14, true)).toMatchObject({ level: 'easy' });
+    expect(episodeSetup(14, true).bossTough).toBeUndefined();
   });
 });

@@ -11,7 +11,7 @@ import { step } from './sim/step';
 import type { Controls } from './ui/controls';
 import { Hud } from './ui/hud';
 
-export interface BattleSetup { mine: string; foe: string; assists: [string, string]; level: CpuLevelId | 'training'; stage: StageId | 'random'; /** 보스전이면 상대가 받는 피해 보정. */ bossTough?: number }
+export interface BattleSetup { mine: string; foe: string; assists: [string, string]; level: CpuLevelId | 'training'; stage: StageId | 'random'; /** 보스전이면 상대가 받는 피해 보정. */ bossTough?: number; /** 비우면 상대 지원은 무작위. */ foeAssists?: [string, string] }
 
 const TICK = 1 / TICKS_PER_SECOND;
 
@@ -37,7 +37,7 @@ export class Battle {
 
   constructor(renderer: THREE.WebGLRenderer, setup: BattleSetup, options: { quality: Quality; calm: boolean }, private readonly controls: Controls, private readonly sfx: Sfx, seed: number, private readonly onEnd: (s: BattleState) => void, onPause: () => void) {
     const chars = [setup.mine, setup.foe] as const;
-    this.state = createBattle({ chars, allies: [setup.assists, pickAssists(setup.foe, seed)], training: setup.level === 'training', skippable: true, ...(setup.bossTough ? { bossTough: setup.bossTough } : {}) });
+    this.state = createBattle({ chars, allies: [setup.assists, setup.foeAssists ?? pickAssists(setup.foe, seed)], training: setup.level === 'training', skippable: true, ...(setup.bossTough ? { bossTough: setup.bossTough } : {}) });
     this.cpu = setup.level === 'training' ? null : createCpu(setup.level, seed);
     const portraits = [renderPortrait(renderer, setup.mine, false), renderPortrait(renderer, setup.foe, setup.mine === setup.foe)];
     this.stage = setup.stage === 'random' ? STAGE_IDS[seed % STAGE_IDS.length]! : setup.stage;
