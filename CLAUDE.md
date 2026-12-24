@@ -5,7 +5,7 @@
 SPEC.md는 사용자가 준 원문이므로 고치지 않는다. 바뀐 결정은 PROGRESS.md에 적는다.
 
 ## 현재 단계
-- 0~4단계 완료(4단계는 사용자 확인 대기). 다음은 5단계(아케이드, 대화 66조합, 엔딩). 새 동작도 1차 피드백(꺾이는 관절, 갈라지는 연타, 덤블링·회전, 땅 깨기)을 지킨다. 타격음 손보기는 8단계.
+- 0~5단계 완료(5단계는 사용자 확인 대기). 다음은 6단계(스토리 15전). 대사를 쓸 때는 `docs/STORY.md`의 말투와 규칙을 지킨다. 새 동작도 1차 피드백(꺾이는 관절, 갈라지는 연타, 덤블링·회전, 땅 깨기)을 지킨다. 타격음 손보기는 8단계.
 - 한 단계가 끝나면 테스트 → 커밋 → 푸시 → PROGRESS.md 갱신 → 15줄 이내 보고 → 멈춤. 사용자가 "다음"이라고 해야 이어간다.
 - 1단계(재미)와 2단계(디자인)는 사용자 승인 없이 넘어가지 않는다.
 
@@ -14,6 +14,9 @@ SPEC.md는 사용자가 준 원문이므로 고치지 않는다. 바뀐 결정�
 |---|---|
 | `src/sim/` | 전투 계산. 화면·시간·네트워크를 모른다. `step.ts` 규칙, `state.ts` 상태, `cpu.ts` 상대 |
 | `src/render/` | Three.js 3D 그리기. `mech/` 부품 함수(`kit.ts`)·조립기(`builder.ts`)·기체 설계도(기체마다 파일 하나), `fighterModel.ts` 설계도를 뼈대 달린 모델로 합치기, `externalModel.ts` 외부 glTF 불러오기, `posesBase.ts` 공용 자세, `posesKit.ts` 10기 전용 자세, `kitMotions.ts` 10기 동작 표, `poses.ts`(합침)+`animator.ts` 동작, `battleView.ts` 카메라·이펙트, `shots.ts` 날아가는 것의 생김새, `ultKit.ts`·`ultShapes.ts`·`ultShow.ts` 필살기 장면(도구·모양·기체별 연출과 카메라), `ground.ts` 땅 깨기 바위판, `arena.ts` 임시 경기장 |
+| `src/arcade.ts` | 아케이드 규칙(상대 뽑기·난이도·보스 보정)과 진행 저장 |
+| `src/data/story/` | `pairs.ts` 대화 66조합, `victories.ts` 승리 대사, `solos.ts` 시작 장면·엔딩, `index.ts` 읽는 함수 |
+| 대화 장면 | `src/render/talkView.ts` 3D와 카메라, `src/render/talkPoses.ts` 서 있는 버릇과 몸짓, `src/ui/talk.ts` 글과 조작, `src/ui/arcadeScreens.ts` 아케이드 화면 |
 | `src/battle.ts` | 한 판 진행(초당 60번 계산 + 화면 그리기 연결) |
 | `src/render/stages/` | 스테이지 10곳. `kit.ts` 짓는 도구(하늘·바닥·안개·날씨·반사), `props.ts` 모양 모음, `sky.ts`·`indoor.ts`·`land.ts` 설계, 이름과 파편 색은 `src/data/stages.ts` |
 | `src/audio/` | `music.ts` 스테이지 음악 합성(악보는 `src/data/music.ts`). 타격음은 `public/sounds/`의 무료 녹음(CC0)을 겹쳐 내고(`sounds.ts` 후보), 기운·버튼 소리는 합성(`sfx.ts`) |
@@ -36,6 +39,7 @@ SPEC.md는 사용자가 준 원문이므로 고치지 않는다. 바뀐 결정�
 | `npm run check:battle -- pc` | 키보드 전투 확인·캡처(먼저 build) |
 | `npm run check:battle -- touch` | 폰 화면에서 터치만으로 한 판 끝까지(약 2~3분) |
 | `npm run check:battle -- hash` | 같은 입력 3,600프레임 결과가 node와 브라우저에서 같은지 |
+| `node scripts/check-arcade.cjs <주소> gangrim,yuhwa` | 고른 기체로 아케이드 8전과 엔딩까지 진행 확인(먼저 build와 `npx vite preview`) |
 | `node scripts/shot-roster.cjs` | 12기 실루엣·색 비교 이미지(먼저 build) |
 
 Playwright는 작업 환경에 미리 설치된 것을 쓴다(package.json에 넣지 않음).
