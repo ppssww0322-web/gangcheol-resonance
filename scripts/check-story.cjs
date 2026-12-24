@@ -5,6 +5,8 @@
 // 첫 편에서는 건너뛰기, 지고 쉬움으로 도전, 새로고침 뒤 이어 보기도 해 본다.
 const path = require('node:path');
 const { chromium } = require('playwright');
+/** 기체의 맷집(src/data/balance.ts). */
+const armor = (id) => Number(new RegExp(`${id}: (\\d+)`).exec(require('fs').readFileSync(require('path').join(__dirname, '../src/data/balance.ts'), 'utf8'))[1]);
 const [url, what] = process.argv.slice(2);
 /** [이야기, 첫 편, 끝 편] */
 const jobs = what.startsWith('main:') ? [['main', ...what.slice(5).split('-').map(Number)]] : what.split(',').map((id) => [id, 1, 3]);
@@ -92,7 +94,7 @@ const check = (ok, text) => { console.log(`${ok ? '통과' : '실패'}  ${text}`
         await page.click('#result .again');
         const after = await beats(true);
         await page.waitForSelector(at === all ? '#finale:visible' : '#story:visible');
-        check(await progress(story) === at && met.tough === (story === 'main' && at === 15 ? 125 : 100) && (story === 'main' || met.chars[0] === story), `${story} ${at}편: ${met.chars.join(' 대 ')}, ${met.stage}, 지원 ${met.allies.flat().join(' ')}, 대사 ${before}+${after}줄`);
+        check(await progress(story) === at && met.tough === (story === 'main' && at === 15 ? Math.trunc(armor('taehwang') * 1.1) : armor(met.chars[1])) && (story === 'main' || met.chars[0] === story), `${story} ${at}편: ${met.chars.join(' 대 ')}, ${met.stage}, 지원 ${met.allies.flat().join(' ')}, 대사 ${before}+${after}줄`);
       }
       if (to === all) {
         await page.click('#finale .again');

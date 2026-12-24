@@ -1,3 +1,5 @@
+import { ARMOR } from '../data/balance';
+import { div } from './fixed';
 import { ARENA, INTRO, M, MATCH_TIME, MAX_GUARD, MAX_HP, MAX_SUB, START_KI } from '../data/battle';
 
 /**
@@ -48,7 +50,7 @@ export interface Fighter {
   awaken: number; awakenUsed: number;
   cd1: number; cd2: number;
   maxCombo: number;
-  /** 받는 피해 보정(100이 보통, 클수록 덜 다친다). CPU 보스에게만 쓴다. */
+  /** 받는 피해 보정(100이 보통, 클수록 덜 다친다). 기체별 맷집에 보스 보정을 곱한 값. */
   tough: number;
 }
 
@@ -129,7 +131,7 @@ export function createBattle(options: BattleOptions): BattleState {
     frame: 0, phase: 'intro', phaseT: INTRO, time: MATCH_TIME, overtime: 0, winner: -1,
     hitstop: 0, slow: 0, cut: null, nextId: 1,
     training: options.training ? 1 : 0, skippable: options.skippable ? 1 : 0,
-    fighters: [createFighter(options.chars[0], 0 - gap, 0, 100), createFighter(options.chars[1], gap, 512, options.bossTough ?? 100)],
+    fighters: [createFighter(options.chars[0], 0 - gap, 0, ARMOR[options.chars[0]]!), createFighter(options.chars[1], gap, 512, div(ARMOR[options.chars[1]]! * (options.bossTough ?? 100), 100))],
     allies: options.allies ?? [['cheolsan', 'seolrin'], ['cheolsan', 'seolrin']],
     projectiles: [], assists: [], events: [],
   };

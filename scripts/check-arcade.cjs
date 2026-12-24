@@ -4,6 +4,8 @@
 // 지고 이어하기, 새로고침 뒤 이어서 하기도 해 본다. 나머지 기체는 대화를 건너뛴다.
 const path = require('node:path');
 const { chromium } = require('playwright');
+/** 기체의 맷집(src/data/balance.ts). */
+const armor = (id) => Number(new RegExp(`${id}: (\\d+)`).exec(require('fs').readFileSync(require('path').join(__dirname, '../src/data/balance.ts'), 'utf8'))[1]);
 const [url, list] = process.argv.slice(2);
 let failed = false;
 const check = (ok, text) => { console.log(`${ok ? '통과' : '실패'}  ${text}`); if (!ok) failed = true; };
@@ -76,7 +78,7 @@ const check = (ok, text) => { console.log(`${ok ? '통과' : '실패'}  ${text}`
       await page.waitForSelector('#finale:visible');
       const foes = met.map((m) => m.chars[1]);
       const boss = met[7].tough;
-      check(new Set(foes).size === 8 && !foes.includes(id) && met.every((m) => m.chars[0] === id) && boss === (foes[7] === 'taehwang' ? 125 : 100) && met.slice(0, 7).every((m) => m.tough === 100), `${id}: 8전과 엔딩까지 (${foes.join(' ')})${slow ? ` 대사 ${seen.join('+')}줄` : ''}`);
+      check(new Set(foes).size === 8 && !foes.includes(id) && met.every((m) => m.chars[0] === id) && boss === (foes[7] === 'taehwang' ? Math.trunc(armor('taehwang') * 1.1) : armor(foes[7])) && met.slice(0, 7).every((m) => m.tough === armor(m.chars[1])), `${id}: 8전과 엔딩까지 (${foes.join(' ')})${slow ? ` 대사 ${seen.join('+')}줄` : ''}`);
       await page.click('#finale .again');
       check(await page.locator(`#arcade [data-id=${id}] em`).count() === 1 && await page.locator('#arcade .resume').count() === 0, `${id}: 엔딩 본 기록`);
     } catch (e) {

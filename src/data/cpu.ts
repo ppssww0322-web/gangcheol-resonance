@@ -19,5 +19,5 @@ export type CpuLevelId = 'easy' | 'normal' | 'hard';
 export const CPU_LEVELS: Readonly<Record<CpuLevelId, CpuLevel>> = {
   easy: { reaction: 34, guard: 22, evade: 8, combo: 62, extend: 10, skill: 12, grab: 15, pause: 48 },
   normal: { reaction: 22, guard: 48, evade: 22, combo: 86, extend: 42, skill: 28, grab: 40, pause: 22 },
-  hard: { reaction: 13, guard: 72, evade: 42, combo: 97, extend: 78, skill: 45, grab: 65, pause: 8 },
+  hard: { reaction: 17, guard: 58, evade: 30, combo: 92, extend: 56, skill: 35, grab: 50, pause: 16 },
 };

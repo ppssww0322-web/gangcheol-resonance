@@ -5,6 +5,7 @@ import { homeOf, STAGE_IDS } from '../src/data/stages';
 import { ENDINGS, FINAL_WINS, OPENINGS, pairTalk, parseTalk, RIVAL_WINS } from '../src/data/story';
 import { PAIR_TALKS } from '../src/data/story/pairs';
 import { CHAPTERS, EPISODES } from '../src/data/story/episodes';
+import { ARMOR } from '../src/data/balance';
 import { TALES } from '../src/data/story/tales';
 import { createBattle } from '../src/sim/state';
 import { episodeSetup, MAIN } from '../src/story';
@@ -55,8 +56,8 @@ describe('아케이드', () => {
   });
   it('보스 보정은 상대에게만 붙는다', () => {
     const s = createBattle({ chars: ['taehwang', 'taehwang'], bossTough: BOSS_TOUGH });
-    expect(s.fighters.map((f) => f.tough)).toEqual([100, BOSS_TOUGH]);
-    expect(createBattle({ chars: ['gangrim', 'taehwang'] }).fighters[1].tough).toBe(100);
+    expect(s.fighters.map((f) => f.tough)).toEqual([ARMOR['taehwang'], Math.trunc((ARMOR['taehwang']! * BOSS_TOUGH) / 100)]);
+    expect(createBattle({ chars: ['gangrim', 'taehwang'] }).fighters[1].tough).toBe(ARMOR['taehwang']);
   });
 });
 

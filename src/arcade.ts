@@ -7,7 +7,7 @@ export const ARCADE_LEVELS: readonly CpuLevelId[] = ['easy', 'easy', 'easy', 'no
 export const RIVAL_AT = 5;
 export const FINAL_AT = 7;
 /** 최종 보스 태황이 받는 피해: 100을 이 값으로 나눈 만큼. 올리면 더 오래 버틴다. 플레이어가 쓰는 태황에는 쓰지 않는다. */
-export const BOSS_TOUGH = 125;
+export const BOSS_TOUGH = 110;
 
 const RIVALS: Readonly<Record<string, string>> = {
   gangrim: 'heukjo', heukjo: 'gangrim', yuhwa: 'narae', narae: 'yuhwa', cheolsan: 'mir', mir: 'cheolsan',
