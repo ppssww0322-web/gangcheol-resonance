@@ -6,16 +6,16 @@ import * as THREE from 'three';
 import { Music } from './audio/music';
 import { Sfx } from './audio/sfx';
 import { Battle, type BattleSetup } from './battle';
-import { CHARACTER_IDS } from './data/characters';
+import { CHARACTER_IDS, CHARACTERS } from './data/characters';
 import { renderPortrait } from './render/battleView';
 import { createTitleScene } from './render/titleScene';
 import { ARCADE_LEVELS, type ArcadeRun, BOSS_TOUGH, createRun, FINAL_AT, isBoss, loadCleared, loadRun, RIVAL_AT, saveCleared, saveRun, stageOf } from './arcade';
 import { ENDINGS, FINAL_WINS, OPENINGS, pairTalk, parseTalk, RIVAL_WINS, type Tale } from './data/story';
-import { type Beat, EPISODES } from './data/story/episodes';
+import type { Beat } from './data/story/episodes';
 import type { Line } from './data/story';
 import type { BattleState } from './sim/state';
-import { chapterCard, episodeSetup, isChapterStart, loadStory, winEpisode } from './story';
-import { buildStory, buildStoryEnd } from './ui/storyScreen';
+import { cardOf, episodeSetup, episodesOf, loadStory, MAIN, winEpisode } from './story';
+import { buildSaga, buildStoryEnd, buildStoryHub, buildTale } from './ui/storyScreen';
 import { buildArcade, buildFinale, buildLadder } from './ui/arcadeScreens';
 import { Talk, type TalkScene } from './ui/talk';
 import { Controls } from './ui/controls';
@@ -35,6 +35,9 @@ try {
   document.querySelector<HTMLElement>('#no-webgl')!.hidden = false;
 }
 
+/** 지금 하는 스토리 편. story는 'main'이거나 기체 이름표다. */
+interface Playing { story: string; at: number; easy: boolean }
+
 function startApp(renderer: THREE.WebGLRenderer): void {
   const settings = loadSettings();
   const sfx = new Sfx();
@@ -47,7 +50,7 @@ function startApp(renderer: THREE.WebGLRenderer): void {
   /** 지금 하는 아케이드. 배틀 모드면 null. */
   let run: ArcadeRun | null = null;
   /** 지금 하는 스토리 편. 스토리 모드가 아니면 null. */
-  let episode: { at: number; easy: boolean } | null = null;
+  let episode: Playing | null = null;
   const portraits: Record<string, string> = {};
   let painting = false;
   sfx.setVolume(settings.volume);
@@ -148,7 +151,16 @@ function startApp(renderer: THREE.WebGLRenderer): void {
   const goStory = () => {
     run = episode = null;
     music.stop();
-    buildStory(loadStory(), portraits, playEpisode, goTitle);
+    buildStoryHub(loadStory(), portraits, openStory, goTitle);
+    showOnly('story');
+    if (!painting) paintPortraits();
+  };
+  const openStory = (story: string) => {
+    run = episode = null;
+    music.stop();
+    const done = loadStory()[story]!;
+    const play = (at: number) => playEpisode(story, at);
+    if (story === MAIN) buildSaga(done, portraits, play, goStory); else buildTale(story, done, portraits, play, goStory);
     showOnly('story');
     if (!painting) paintPortraits();
   };
@@ -159,24 +171,26 @@ function startApp(renderer: THREE.WebGLRenderer): void {
     const lines = parseTalk(beat.text);
     playTalk({ stage: beat.stage, cast: beat.cast, lines, past, ...(beat.fallen ? { fallen: beat.fallen } : {}), ...(card ? { card } : {}) }, (skipped) => (skipped ? next() : playBeats(rest, next, undefined, [...past, ...lines])));
   };
-  const playEpisode = (at: number) => {
-    episode = { at, easy: false };
-    playBeats(EPISODES[at]!.before, fight, isChapterStart(at) ? chapterCard(at) : undefined);
+  const playEpisode = (story: string, at: number) => {
+    episode = { story, at, easy: false };
+    playBeats(episodesOf(story)[at]!.before, fight, cardOf(story, at, (id) => CHARACTERS[id]!.name));
   };
-  const storyEnd = (now: { at: number; easy: boolean }, state: BattleState): [string, () => void][] => {
-    const list: [string, () => void] = ['이야기 목록', () => { endBattle(); goStory(); }];
+  const storyEnd = (now: Playing, state: BattleState): [string, () => void][] => {
+    const all = episodesOf(now.story);
+    const toList = () => openStory(now.story);
+    const list: [string, () => void] = ['이야기 목록', () => { endBattle(); toList(); }];
     if (state.winner !== 0) {
       const again = (easy: boolean) => () => { now.easy = easy; fade(fight); };
-      return [[state.winner === 2 ? '재대결' : '다시 도전', again(now.easy)], ...(now.easy || EPISODES[now.at]!.level === 'easy' ? [] : [['쉬움으로 도전', again(true)] as [string, () => void]]), list];
+      return [[state.winner === 2 ? '재대결' : '다시 도전', again(now.easy)], ...(now.easy || all[now.at]!.level === 'easy' ? [] : [['쉬움으로 도전', again(true)] as [string, () => void]]), list];
     }
     // 이긴 뒤의 이야기를 보다가 나가도 이긴 것은 남는다.
-    const last = now.at === EPISODES.length - 1;
-    winEpisode(now.at);
-    return [['다음', () => playBeats(EPISODES[now.at]!.after, last ? storyFinale : goStory)], list];
+    const last = now.at === all.length - 1;
+    winEpisode(now.story, now.at);
+    return [['다음', () => playBeats(all[now.at]!.after, last ? () => storyFinale(now.story) : toList)], list];
   };
-  const storyFinale = () => {
+  const storyFinale = (story: string) => {
     music.stop();
-    buildStoryEnd(goStory, goTitle);
+    buildStoryEnd(story, goStory, goTitle);
     showOnly('finale');
   };
   const finale = () => {
@@ -231,7 +245,7 @@ function startApp(renderer: THREE.WebGLRenderer): void {
     const now = run;
     const tale = episode;
     const seed = (Date.now() & 0x7fffffff) | 1;
-    battle = new Battle(renderer, now ? arcadeSetup(now) : tale ? episodeSetup(tale.at, tale.easy) : setup, settings, controls, sfx, seed, (state) => {
+    battle = new Battle(renderer, now ? arcadeSetup(now) : tale ? episodeSetup(tale.story, tale.at, tale.easy) : setup, settings, controls, sfx, seed, (state) => {
       controls.release();
       controls.active = false;
       document.body.classList.remove('fighting');

@@ -1,11 +1,13 @@
 // 스토리 확인. 먼저 npm run build, 그다음 npx vite preview --port 4188
-//   node scripts/check-story.cjs <주소> 1-15   그 편들을 차례로 화면을 눌러 진행(나눠서 동시에 돌려도 된다)
+//   node scripts/check-story.cjs <주소> main:1-15      본편의 그 편들(나눠서 동시에 돌려도 된다)
+//   node scripts/check-story.cjs <주소> gangrim,yuhwa   그 기체들의 이야기 3편씩
 // 대사는 모두 한 줄씩 넘겨 본다. 전투는 시간을 앞당겨 끝낸다(싸움 자체는 tests와 check-battle.cjs가 확인한다).
 // 첫 편에서는 건너뛰기, 지고 쉬움으로 도전, 새로고침 뒤 이어 보기도 해 본다.
 const path = require('node:path');
 const { chromium } = require('playwright');
-const [url, range] = process.argv.slice(2);
-const [from, to] = range.split('-').map(Number);
+const [url, what] = process.argv.slice(2);
+/** [이야기, 첫 편, 끝 편] */
+const jobs = what.startsWith('main:') ? [['main', ...what.slice(5).split('-').map(Number)]] : what.split(',').map((id) => [id, 1, 3]);
 let failed = false;
 const check = (ok, text) => { console.log(`${ok ? '통과' : '실패'}  ${text}`); if (!ok) failed = true; };
 
@@ -19,7 +21,7 @@ const check = (ok, text) => { console.log(`${ok ? '통과' : '실패'}  ${text}`
     if (localStorage.getItem('gangcheol.settings.v1')) return;
     localStorage.setItem('gangcheol.settings.v1', JSON.stringify({ quality: 'low', music: 0 }));
     localStorage.setItem('gangcheol.story.v1', JSON.stringify({ done }));
-  }, from - 1);
+  }, jobs[0][1] - 1);
   const until = (f, arg) => page.waitForFunction(f, arg, { timeout: 25000, polling: 30 });
   /** 대화를 끝까지 본다. all이면 한 줄씩, 아니면 건너뛴다. 본 줄 수를 돌려준다. */
   const talk = async (all) => {
@@ -56,46 +58,52 @@ const check = (ok, text) => { console.log(`${ok ? '통과' : '실패'}  ${text}`
     do rows += await talk(all); while (all && await page.evaluate(() => !!window.__talk));
     return rows;
   };
-  const progress = () => page.evaluate(() => JSON.parse(localStorage.getItem('gangcheol.story.v1')).done);
+  const progress = (story) => page.evaluate((s) => { const p = JSON.parse(localStorage.getItem('gangcheol.story.v1') ?? '{}'); return (s === 'main' ? p.done : p.tales?.[s]) ?? 0; }, story);
+  const enter = async (story) => { await page.click('[data-go=story]'); await page.click(`#story [data-story=${story}]`); };
 
-  let at = from;
-  try {
-    await page.goto(url);
-    await page.click('[data-go=story]');
-    for (; at <= to; at++) {
-      if (await page.locator('.episode:not(:disabled)').count() !== at) check(false, `${at}편: 열린 편 수가 다르다`);
-      await page.click('#story .go');
-      let before = await beats(true);
-      if (at === from) {
-        await battle(false);
-        const easy = page.locator('#result button', { hasText: '쉬움으로 도전' });
-        if (await easy.count()) {
-          await easy.click();
-          await until(() => window.__battle && window.__battle.phase === 'intro');
-          check((await page.evaluate(() => window.__story.easy)) === true, `${at}편: 지면 쉬움으로 도전`);
-        } else await page.click('#result .again');
-        await until(() => window.__battle && window.__battle.phase === 'intro');
-        // 나갔다가 새로고침하고 건너뛰기로 다시 들어온다.
-        await page.reload();
-        await page.click('[data-go=story]');
+  for (const [n, [story, from, to]] of jobs.entries()) {
+    const all = story === 'main' ? 15 : 3;
+    let at = from;
+    try {
+      await page.goto(url);
+      await enter(story);
+      for (; at <= to; at++) {
+        if (await page.locator('.episode:not(:disabled)').count() !== at) check(false, `${story} ${at}편: 열린 편 수가 다르다`);
         await page.click('#story .go');
-        await beats(false);
-        await until(() => window.__battle);
-        check(await progress() === at - 1, `${at}편: 새로고침해도 같은 편부터, 건너뛰면 바로 전투`);
+        const before = await beats(true);
+        if (n === 0 && at === from) {
+          await battle(false);
+          const easy = page.locator('#result button', { hasText: '쉬움으로 도전' });
+          if (await easy.count()) {
+            await easy.click();
+            await until(() => window.__battle && window.__battle.phase === 'intro');
+            check((await page.evaluate(() => window.__story.easy)) === true, `${story} ${at}편: 지면 쉬움으로 도전`);
+          } else await page.click('#result .again');
+          await until(() => window.__battle && window.__battle.phase === 'intro');
+          // 나갔다가 새로고침하고 건너뛰기로 다시 들어온다.
+          await page.reload();
+          await enter(story);
+          await page.click('#story .go');
+          await beats(false);
+          await until(() => window.__battle);
+          check(await progress(story) === at - 1, `${story} ${at}편: 새로고침해도 같은 편부터, 건너뛰면 바로 전투`);
+        }
+        const met = await battle(true);
+        await page.click('#result .again');
+        const after = await beats(true);
+        await page.waitForSelector(at === all ? '#finale:visible' : '#story:visible');
+        check(await progress(story) === at && met.tough === (story === 'main' && at === 15 ? 125 : 100) && (story === 'main' || met.chars[0] === story), `${story} ${at}편: ${met.chars.join(' 대 ')}, ${met.stage}, 지원 ${met.allies.flat().join(' ')}, 대사 ${before}+${after}줄`);
       }
-      const met = await battle(true);
-      await page.click('#result .again');
-      const after = await beats(true);
-      await page.waitForSelector(at === 15 ? '#finale:visible' : '#story:visible');
-      check(await progress() === at && met.tough === (at === 15 ? 125 : 100), `${at}편: ${met.chars.join(' 대 ')}, ${met.stage}, 지원 ${met.allies.flat().join(' ')}, 대사 ${before}+${after}줄`);
+      if (to === all) {
+        await page.click('#finale .again');
+        check((await page.textContent(`#story [data-story=${story}] em`)) === '다 봄', `${story}: 끝까지 본 표시`);
+        await page.click(`#story [data-story=${story}]`);
+        check(await page.locator('.episode.seen').count() === all && await page.locator('#story .go').count() === 0, `${story}: 모든 편을 다시 고를 수 있음`);
+      }
+    } catch (e) {
+      await page.screenshot({ path: path.join(process.env.TMPDIR ?? '/tmp', `story-${story}-${at}.png`) });
+      check(false, `${story} ${at}편: 중단 ${e.message.split('\n')[0]}`);
     }
-    if (to === 15) {
-      await page.click('#finale .again');
-      check(await page.locator('.episode.seen').count() === 15 && await page.locator('#story .go').count() === 0, '끝까지 본 뒤 목록에서 15편을 다시 고를 수 있음');
-    }
-  } catch (e) {
-    await page.screenshot({ path: path.join(process.env.TMPDIR ?? '/tmp', `story-${at}.png`) });
-    check(false, `${at}편: 중단 ${e.message.split('\n')[0]}`);
   }
   check(errors.length === 0, `오류 없음 ${[...new Set(errors)].join(' | ')}`);
   await browser.close();
