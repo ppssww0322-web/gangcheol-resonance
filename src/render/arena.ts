@@ -110,8 +110,12 @@ export function createArena(renderer: THREE.WebGLRenderer) {
   return {
     group,
     /** 0이면 평소, 1이면 컷신용 어둠. */
-    setDark(amount: number) {
-      for (const { m, base } of tinted) m.color.copy(base).multiplyScalar(1 - amount * 0.86);
+    setDark(amount: number, tint?: THREE.Color) {
+      for (const { m, base } of tinted) {
+        m.color.copy(base).multiplyScalar(1 - amount * 0.86);
+        // 필살기마다 세상이 다른 색으로 물든다.
+        if (tint) { m.color.r += tint.r * amount * 5; m.color.g += tint.g * amount * 5; m.color.b += tint.b * amount * 5; }
+      }
     },
     dispose() {
       group.traverse((o) => { if (o instanceof THREE.Mesh) { o.geometry.dispose(); if (o.material !== outlineMaterial) (o.material as THREE.Material).dispose(); } });

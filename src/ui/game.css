@@ -145,7 +145,7 @@ kbd { display: inline-block; min-width: 28px; padding: 3px 8px; margin-right: 4p
 .banner { left: 50%; top: 31%; font-size: clamp(40px, 8vw, 120px); color: var(--ink); -webkit-text-stroke: 10px var(--paper); paint-order: stroke fill; transform: translate(-50%, -50%); }
 .banner.show { opacity: 1; animation: stamp 0.24s cubic-bezier(0.2, 0.9, 0.3, 1); }
 @keyframes stamp { from { transform: translate(-50%, -50%) scale(2.1); opacity: 0; } }
-.ult-name { left: 9vw; top: 12vh; writing-mode: vertical-rl; font-size: min(calc(72vh / var(--n, 5)), 170px); line-height: 1; color: var(--paper); }
+.ult-name { left: 9vw; top: 12vh; writing-mode: vertical-rl; font-size: min(calc(72vh / var(--n, 5)), 170px); line-height: 1; color: var(--paper); -webkit-text-stroke: 6px var(--ink); paint-order: stroke fill; }
 .ult-name.show { opacity: 1; animation: slash 0.3s cubic-bezier(0.1, 0.9, 0.2, 1); }
 @keyframes slash { from { transform: translateY(-30vh); opacity: 0; } }
 .cinema .side, .cinema .clock, .cinema .combo { opacity: 0; }

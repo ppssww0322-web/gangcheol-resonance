@@ -30,7 +30,7 @@ interface Particle {
   r: number; g: number; b: number; add: number; alpha: number; flat: number; rot: number; shape: number; stretch: number;
 }
 
-const MAX = 700;
+const MAX = 1200;
 
 /** 모든 번쩍임, 파문, 먹 튀김을 한 번에 그린다. */
 export class Particles {
