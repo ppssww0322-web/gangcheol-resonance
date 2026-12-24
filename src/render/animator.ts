@@ -5,6 +5,8 @@ import { MOVES } from '../data/moves';
 import type { Area, Move } from '../data/types';
 import type { AssistState, BattleState, Fighter } from '../sim/state';
 import { BONES, type BoneName, type FighterModel, SHIN, THIGH } from './fighterModel';
+import type { Gesture } from '../data/story';
+import { GESTURE_POSES, RIGHT_BUSY, STANCES } from './talkPoses';
 import { MOVE_ANIMATIONS, type Pose, POSES, type PoseName, type Scene, type Style, STYLES, ULT_POSES } from './poses';
 
 const RAD = Math.PI / 180;
@@ -50,6 +52,30 @@ function along(path: Swing, u: number, k: 0 | 1 | 2): number {
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
 /** 전투 상태를 보고 자세를 고른다. 정해진 자세 사이를 빠르기 다르게 이어 예비 동작·타격·여운을 만든다. */
+const talkPoses = new Map<string, Pose>();
+/** 싸움 자세에서 다리는 그대로 두고 팔과 고개만 대화하는 모습으로 바꾼 자세. */
+function talkPose(char: string, idle: PoseName, gesture: Exclude<Gesture, '등장' | '승리'> | '', fallen: boolean, away: number): Pose {
+  const key = `${char}/${gesture}/${fallen}/${away}`;
+  let pose = talkPoses.get(key);
+  if (pose) return pose;
+  const out: Record<string, unknown> = { ...POSES[fallen ? 'kneel' : idle] };
+  delete out['tip'];
+  // 진 쪽은 무릎을 꿇은 채 고개를 들어 상대를 올려다본다.
+  if (fallen) Object.assign(out, { hips: [16, 0, 0], spine: [8, 0, 0], chest: [6, 0, 0], neck: [-10, 0, 0], head: gesture === '숙임' ? [6, 0, 0] : [-14, 0, 0] });
+  const layers = [...(fallen ? [] : [STANCES[char]!]), ...(gesture && !(fallen && gesture === '숙임') ? [GESTURE_POSES[gesture]] : [])];
+  for (const layer of layers) for (const [b, r] of Object.entries(layer) as [BoneName, readonly [number, number, number]][]) {
+    if (/R$/.test(b) && RIGHT_BUSY.has(char)) continue;
+    const turn = gesture === '외면' && layer === GESTURE_POSES['외면'] ? away : 1;
+    const old = (out[b] as readonly number[] | undefined) ?? [0, 0, 0];
+    out[b] = /^(arm|fore|hand)/.test(b) ? r : [old[0]! + r[0], old[1]! + r[1] * turn, old[2]! + r[2]];
+  }
+  // 싸울 때보다 허리를 편다.
+  if (!fallen) for (const b of ['hips', 'spine', 'chest'] as const) { const r = out[b] as readonly number[] | undefined; if (r) out[b] = [r[0]! * 0.4, r[1]! * 0.7, r[2]!]; }
+  pose = out as Pose;
+  talkPoses.set(key, pose);
+  return pose;
+}
+
 export class Animator {
   private readonly current = new Map<BoneName, THREE.Vector3>(BONES.map((b) => [b, new THREE.Vector3()]));
   private readonly legs: [Leg, Leg] = [
@@ -518,6 +544,43 @@ export class Animator {
     else {
       this.toward(POSES[u.last], 0.7);
       if (t < 330) this.touch(POSES[u.last], STRIKE_GAP / M);
+    }
+    this.apply();
+  }
+
+  /** 대화 장면. t는 이 대사가 시작된 뒤 지난 프레임, away는 고개를 돌릴 쪽(카메라가 있는 쪽). */
+  tickTalk(char: string, t: number, gesture: Gesture | '', speaking: boolean, fallen: boolean, away: number): void {
+    this.grounded = true;
+    this.clock++;
+    this.air = false;
+    this.lean.multiplyScalar(0.8);
+    if (gesture === '등장' || gesture === '승리') {
+      this.scene(gesture === '등장' ? this.style.intro : this.style.win, t);
+      return this.apply();
+    }
+    this.spin = Math.abs(this.spin) < 0.01 ? 0 : this.spin * 0.6;
+    const base = talkPose(char, this.style.idle, '', fallen, away);
+    // 몸짓은 살짝 뒤로 뺐다가 → 빠르게 → 머물다가 천천히 푼다.
+    const live = gesture !== '' && t < 170;
+    if (live && t < 7) this.toward(base, 0.12);
+    else this.toward(live ? talkPose(char, this.style.idle, gesture, fallen, away) : base, live ? (t < 30 ? 0.17 : 0.1) : 0.055);
+    const c = (b: BoneName) => this.current.get(b)!;
+    if (live && t < 7) { c('chest').x -= 0.9; c('armL').x += 1.6; }
+    if (gesture === '고개' && t > 8 && t < 62) { const nod = Math.sin(((t - 8) / 27) * Math.PI) ** 2; c('head').x += nod * 2.6; c('neck').x += nod * 1.5; }
+    // 숨쉬기와 말할 때의 끄덕임. 말하는 동안 머리, 가슴, 팔이 서로 다른 박자로 조금씩 움직인다.
+    const s = this.clock;
+    this.y += Math.sin(s * 0.06) * 0.0022;
+    c('chest').x += Math.sin(s * 0.06) * 0.12;
+    c('armL').x += Math.sin(s * 0.06 - 0.8) * 0.14;
+    c('armR').x += Math.sin(s * 0.06 - 1.1) * 0.14;
+    c('head').y += Math.sin(s * 0.021) * 0.14;
+    if (speaking) {
+      c('head').x += (Math.sin(s * 0.31) + Math.sin(s * 0.47)) * 0.24;
+      c('head').z += Math.sin(s * 0.19) * 0.16;
+      c('chest').y += Math.sin(s * 0.13) * 0.16;
+      c('foreL').x += Math.sin(s * 0.23) * 0.5;
+      c('handL').x += Math.sin(s * 0.29) * 0.7;
+      c('foreR').x += Math.sin(s * 0.17 + 1) * 0.35;
     }
     this.apply();
   }
