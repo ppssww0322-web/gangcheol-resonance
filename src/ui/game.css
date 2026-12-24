@@ -31,11 +31,21 @@ fieldset { border: 0; padding: 0; min-width: 0; }
 legend { font: 400 17px/1.6 var(--display); }
 
 /* ── 전투 준비 ── */
-.picks { display: grid; grid-template-columns: 1fr 1fr; gap: 4vw; flex: 1; min-height: 0; }
-.pick { display: grid; grid-template: 1fr / 1fr 1fr; gap: 0 10px; min-height: 0; }
-.card { position: relative; min-height: 96px; height: 100%; background: rgb(21 25 28 / 12%); overflow: hidden; }
-.card img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; object-position: center bottom; }
-.card span { position: absolute; left: 0; bottom: 0; padding: 7px 12px 9px; background: var(--ink); color: var(--paper); font: 400 clamp(16px, 3.4vh, 30px) / 1 var(--display); }
+.picks { display: grid; grid-template-columns: minmax(200px, 0.62fr) 1.38fr; gap: 2.4vw; flex: 1; min-height: 0; }
+.slots { display: grid; grid-template: 1.9fr 1fr / 1fr 1fr; gap: 8px; min-height: 0; }
+.slot { position: relative; min-height: 0; background: rgb(21 25 28 / 12%); overflow: hidden; }
+.slot img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% bottom; }
+.slot i { position: absolute; z-index: 1; left: 9px; top: 6px; font-style: normal; font-size: 13px; }
+.slot b { position: absolute; left: 0; bottom: 0; padding: 5px 10px 6px; background: var(--ink); color: var(--paper); font: 400 clamp(15px, 2.8vh, 26px) / 1 var(--display); }
+.slot[aria-pressed='true'] { background: rgb(47 224 200 / 38%); box-shadow: inset 0 0 0 3px var(--ink); }
+.slot.foe img { transform: scaleX(-1); }
+.roster { display: flex; flex-direction: column; gap: 8px; min-width: 0; min-height: 0; }
+.cards { display: grid; grid-template: repeat(2, 1fr) / repeat(6, 1fr); gap: 6px; flex: 1; min-height: 0; }
+.about { min-height: 4.4em; font-size: 14.5px; line-height: 1.45; word-break: keep-all; }
+.about b { font: 400 1.08em/1.3 var(--display); }
+.card { position: relative; min-height: 44px; background: rgb(21 25 28 / 12%); overflow: hidden; }
+.card img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% bottom; }
+.card span { position: absolute; left: 0; bottom: 0; padding: 4px 8px 6px; background: var(--ink); color: var(--paper); font: 400 clamp(13px, 2.3vh, 20px) / 1 var(--display); }
 .card[aria-pressed='true'] { background: var(--ink); color: var(--paper); box-shadow: inset 0 -5px 0 var(--glow); }
 .levels { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
 .levels legend { grid-column: 1 / -1; }
@@ -43,9 +53,11 @@ legend { font: 400 17px/1.6 var(--display); }
 .level b { display: block; font: 400 18px/1.2 var(--display); }
 .level span { font-size: 12.5px; line-height: 1.35; display: block; }
 .level[aria-pressed='true'] { background: var(--ink); color: var(--paper); box-shadow: inset 0 -5px 0 var(--glow); }
-.go { align-self: flex-end; }
+.foot { display: grid; grid-template-columns: 1fr auto; gap: 18px; align-items: end; }
 @media (max-height: 480px) {
-  .level span { display: none; }
+  .level span, .foot legend { display: none; }
+  .about { font-size: 12.5px; min-height: 3.6em; line-height: 1.25; }
+  .slot i { font-size: 11px; top: 3px; left: 6px; }
   .sheet { gap: 8px; padding-block: 10px; }
   .level { min-height: 44px; }
   .small .big { padding-block: 6px; }
@@ -133,7 +145,7 @@ kbd { display: inline-block; min-width: 28px; padding: 3px 8px; margin-right: 4p
 .banner { left: 50%; top: 31%; font-size: clamp(40px, 8vw, 120px); color: var(--ink); -webkit-text-stroke: 10px var(--paper); paint-order: stroke fill; transform: translate(-50%, -50%); }
 .banner.show { opacity: 1; animation: stamp 0.24s cubic-bezier(0.2, 0.9, 0.3, 1); }
 @keyframes stamp { from { transform: translate(-50%, -50%) scale(2.1); opacity: 0; } }
-.ult-name { left: 9vw; top: 12vh; writing-mode: vertical-rl; font-size: min(14.5vh, 170px); line-height: 1; color: var(--paper); }
+.ult-name { left: 9vw; top: 12vh; writing-mode: vertical-rl; font-size: min(calc(72vh / var(--n, 5)), 170px); line-height: 1; color: var(--paper); }
 .ult-name.show { opacity: 1; animation: slash 0.3s cubic-bezier(0.1, 0.9, 0.2, 1); }
 @keyframes slash { from { transform: translateY(-30vh); opacity: 0; } }
 .cinema .side, .cinema .clock, .cinema .combo { opacity: 0; }

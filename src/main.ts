@@ -9,7 +9,7 @@ import { CHARACTER_IDS } from './data/characters';
 import { renderPortrait } from './render/battleView';
 import { createTitleScene } from './render/titleScene';
 import { Controls } from './ui/controls';
-import { buildHelp, buildPause, buildResult, buildSettings, buildSounds, buildSetup, showOnly } from './ui/screens';
+import { buildHelp, buildPause, buildResult, buildSettings, buildSounds, buildSetup, showOnly, showPortrait } from './ui/screens';
 import { loadSettings } from './ui/settings';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#stage')!;
@@ -30,9 +30,10 @@ function startApp(renderer: THREE.WebGLRenderer): void {
   const sfx = new Sfx();
   const controls = new Controls(settings);
   const title = createTitleScene(renderer);
-  const setup: BattleSetup = { mine: 'gangrim', foe: 'yuhwa', level: 'easy' };
+  const setup: BattleSetup = { mine: 'gangrim', foe: 'yuhwa', assists: ['cheolsan', 'seolrin'], level: 'easy' };
   let battle: Battle | null = null;
-  let portraits: Record<string, string> | null = null;
+  const portraits: Record<string, string> = {};
+  let painting = false;
   sfx.setVolume(settings.volume);
   sfx.picks = settings.hitSounds;
   sfx.load();
@@ -52,9 +53,17 @@ function startApp(renderer: THREE.WebGLRenderer): void {
 
   const goTitle = () => showOnly('title');
   const goSetup = () => {
-    portraits ??= Object.fromEntries(CHARACTER_IDS.map((id) => [id, renderPortrait(renderer, id, false)]));
     buildSetup(setup, portraits, fight, goTitle);
     showOnly('setup');
+    if (!painting) paintPortraits();
+  };
+  /** 12기의 초상화를 한 화면에 하나씩 그린다. 한꺼번에 그리면 폰에서 잠깐 멈춘다. */
+  const paintPortraits = () => {
+    const id = CHARACTER_IDS.find((c) => !portraits[c]);
+    painting = id !== undefined && !battle;
+    if (!painting || !id) return;
+    showPortrait(id, portraits[id] = renderPortrait(renderer, id, false));
+    requestAnimationFrame(paintPortraits);
   };
   const openSettings = (back: () => void) => {
     buildSettings(settings, () => {

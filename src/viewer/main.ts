@@ -11,11 +11,6 @@ import { createBattle } from '../sim/state';
 
 /** 기체를 돌려 보며 동작·색·각성·실루엣을 확인하는 화면. */
 
-const ABOUT: Readonly<Record<string, string>> = {
-  gangrim: '기억 없이 깨어난 권투가. 외뿔, 빛나는 스카프, 몸보다 큰 주먹 장갑',
-  yuhwa: '사원을 지키던 무용수. 방열 리본, 꽃잎 치마, 칼날이 선 다리',
-};
-
 const canvas = document.querySelector<HTMLCanvasElement>('#view')!;
 const query = new URLSearchParams(location.search);
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
@@ -83,14 +78,14 @@ const moves = (list: readonly string[]) => (t: number) => {
 };
 const motions = (): Record<string, Motion> => {
   const c = CHARACTERS[id]!;
-  const p = id === 'gangrim' ? 'g' : 'y';
+  const p = c.first[0]!;
   return {
     idle: { name: '대기', run: hold('free') },
     walk: { name: '걷기', run: hold('free', 0.4) },
     run: { name: '달리기', run: hold('free', 1) },
     intro: { name: '등장', run: (t) => { hold('free')(t); battle.phase = 'intro'; battle.phaseT = Math.max(0, INTRO - (t % 190)); } },
     combo: { name: '연타', run: moves([`${p}_l1`, `${p}_l2`, `${p}_l3`, `${p}_l4`, `${p}_neutral`]) },
-    turn: { name: '회전 공격', run: moves(p === 'g' ? ['g_spin', 'g_sweep'] : ['y_heel', 'y_sweep']) },
+    turn: { name: '회전 공격', run: moves([c.combo[`${p}_l2`]!.side!, `${p}_sweep`]) },
     launch: { name: '띄우기', run: moves([c.launch]) },
     quake: { name: '땅 부수기', run: moves([`${p}_quake`]) },
     skill1: { name: c.skillNames[0], run: moves([c.skills[0]]) },
@@ -144,7 +139,7 @@ function choose(next: string): void {
   set = motions();
   if (!set[motion]) motion = 'idle';
   reset();
-  document.querySelector('#info')!.textContent = `${ABOUT[id] ?? ''}. 삼각형 ${model.triangles.toLocaleString('ko')}개`;
+  document.querySelector('#info')!.textContent = `${CHARACTERS[id]!.type}. ${CHARACTERS[id]!.about}. 삼각형 ${model.triangles.toLocaleString('ko')}개`;
   draw();
 }
 

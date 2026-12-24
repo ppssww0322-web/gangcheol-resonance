@@ -19,33 +19,70 @@ const LEVELS: readonly (readonly [BattleSetup['level'], string, string])[] = [
   ['training', '연습', '상대가 가만히 있고 게이지가 줄지 않는다'],
 ];
 
+type Slot = 'mine' | 'foe' | 'assist1' | 'assist2';
+const SLOTS: readonly (readonly [Slot, string])[] = [['mine', '내 기체'], ['foe', '상대'], ['assist1', '지원 1'], ['assist2', '지원 2']];
+let slot: Slot = 'mine';
+
+const inSlot = (s: BattleSetup, k: Slot): string => (k === 'mine' ? s.mine : k === 'foe' ? s.foe : s.assists[k === 'assist1' ? 0 : 1]);
+
+/** 자리에 기체를 넣는다. 내 기체와 지원 두 기는 서로 겹치지 않게, 겹치면 자리를 맞바꾼다. */
+export function place(s: BattleSetup, k: Slot, id: string): void {
+  const old = inSlot(s, k);
+  const set = (to: Slot, v: string) => {
+    if (to === 'mine') s.mine = v;
+    else if (to === 'foe') s.foe = v;
+    else s.assists[to === 'assist1' ? 0 : 1] = v;
+  };
+  if (k !== 'foe') for (const other of ['mine', 'assist1', 'assist2'] as const) if (other !== k && inSlot(s, other) === id) set(other, old);
+  set(k, id);
+}
+
 export function buildSetup(setup: BattleSetup, portraits: Record<string, string>, start: () => void, back: () => void): void {
   const root = $('#setup');
-  const pick = (side: 'mine' | 'foe', title: string) => `
-    <fieldset class="pick"><legend>${title}</legend>${CHARACTER_IDS.map((id) => `
-      <button class="card" data-side="${side}" data-id="${id}" aria-pressed="${setup[side] === id}">
-        <img src="${portraits[id]}" alt="" /><span>${CHARACTERS[id]!.name}</span>
-      </button>`).join('')}</fieldset>`;
+  const face = (id: string) => `<img data-face="${id}" ${portraits[id] ? `src="${portraits[id]}"` : ''} alt="" />`;
   root.innerHTML = `
     <header><button class="line back">뒤로</button><h2>전투 준비</h2></header>
-    <div class="picks">${pick('mine', '내 기체')}${pick('foe', '상대')}</div>
-    <fieldset class="levels"><legend>난이도</legend>${LEVELS.map(([id, name, text]) => `
-      <button class="level" data-level="${id}" aria-pressed="${setup.level === id}"><b>${name}</b><span>${text}</span></button>`).join('')}</fieldset>
-    <button class="ink big go">전투 시작</button>`;
-  for (const b of root.querySelectorAll<HTMLElement>('.card')) {
-    b.onclick = () => {
-      setup[b.dataset['side'] as 'mine' | 'foe'] = b.dataset['id']!;
-      buildSetup(setup, portraits, start, back);
-    };
-  }
-  for (const b of root.querySelectorAll<HTMLElement>('.level')) {
-    b.onclick = () => {
-      setup.level = b.dataset['level'] as BattleSetup['level'];
-      buildSetup(setup, portraits, start, back);
-    };
-  }
+    <div class="picks">
+      <div class="slots" role="group" aria-label="고를 자리">${SLOTS.map(([k, title]) => `
+        <button class="slot ${k}" data-slot="${k}"><i>${title}</i>${face(inSlot(setup, k))}<b></b></button>`).join('')}</div>
+      <div class="roster">
+        <div class="cards">${CHARACTER_IDS.map((id) => `
+          <button class="card" data-id="${id}">${face(id)}<span>${CHARACTERS[id]!.name}</span></button>`).join('')}</div>
+        <p class="about" role="status"></p>
+      </div>
+    </div>
+    <div class="foot"><fieldset class="levels"><legend>난이도</legend>${LEVELS.map(([id, name, text]) => `
+      <button class="level" data-level="${id}"><b>${name}</b><span>${text}</span></button>`).join('')}</fieldset>
+    <button class="ink big go">전투 시작</button></div>`;
+  const draw = () => {
+    for (const b of root.querySelectorAll<HTMLElement>('.slot')) {
+      const k = b.dataset['slot'] as Slot;
+      const id = inSlot(setup, k);
+      b.setAttribute('aria-pressed', String(k === slot));
+      $('b', b).textContent = CHARACTERS[id]!.name;
+      const img = $<HTMLImageElement>('img', b);
+      img.dataset['face'] = id;
+      if (portraits[id]) img.src = portraits[id];
+    }
+    const now = inSlot(setup, slot);
+    for (const b of root.querySelectorAll<HTMLElement>('.card')) b.setAttribute('aria-pressed', String(b.dataset['id'] === now));
+    const c = CHARACTERS[now]!;
+    $('.about', root).innerHTML = slot === 'assist1' || slot === 'assist2'
+      ? `<b>${c.name}</b> 부르면 나타나 스킬 1을 쓰고 돌아간다<br /><b>${c.skillNames[0]}</b> ${c.skillTips[0]}`
+      : `<b>${c.name}</b> ${c.type}. ${c.about}<br /><b>${c.skillNames[0]}</b> ${c.skillTips[0]} <b>${c.skillNames[1]}</b> ${c.skillTips[1]} <b>${c.ultimate.name}</b> 필살기`;
+    for (const b of root.querySelectorAll<HTMLElement>('.level')) b.setAttribute('aria-pressed', String(b.dataset['level'] === setup.level));
+  };
+  for (const b of root.querySelectorAll<HTMLElement>('.slot')) b.onclick = () => { slot = b.dataset['slot'] as Slot; draw(); };
+  for (const b of root.querySelectorAll<HTMLElement>('.card')) b.onclick = () => { place(setup, slot, b.dataset['id']!); draw(); };
+  for (const b of root.querySelectorAll<HTMLElement>('.level')) b.onclick = () => { setup.level = b.dataset['level'] as BattleSetup['level']; draw(); };
   $('.go', root).onclick = start;
   $('.back', root).onclick = back;
+  draw();
+}
+
+/** 초상화는 하나씩 만들어지는 대로 끼워 넣는다. */
+export function showPortrait(id: string, src: string): void {
+  for (const img of document.querySelectorAll<HTMLImageElement>(`#setup img[data-face="${id}"]`)) img.src = src;
 }
 
 export function buildHelp(settings: Settings, back: () => void): void {
@@ -68,11 +105,13 @@ export function buildHelp(settings: Settings, back: () => void): void {
       ${row(k('guard'), '가드', '정면을 막는다. 오래 막으면 깨진다. 가드한 채 근접 = 잡기')}
       ${row(k('sub'), '잔상 회피', '맞은 직후 누르면 상대 뒤로 이동. 회피 칸 1개')}
       ${row(k('charge'), '기력 충전', '누르고 있는 동안 찬다. 무방비')}
-      ${row(k('skill1') + k('skill2'), '스킬', '기력 4분의 1. 강림의 스킬 2는 땅을 갈라 뻗는다(뛰면 피할 수 있다)')}
+      ${row(k('skill1') + k('skill2'), '스킬', '기체마다 두 가지. 기력을 쓴다. 아래 표를 보세요')}
       ${row(k('ult'), '필살기', '기력 60%. 첫 타가 맞으면 컷신')}
       ${row(k('awaken'), '각성', '체력 35% 이하에서 한 번, 15초')}
-      ${row(k('assist1') + k('assist2'), '지원', '철산은 띄우고, 설린은 멀리서 멈춰 세운다')}
-    </table></div>`;
+      ${row(k('assist1') + k('assist2'), '지원', '고른 두 기가 나타나 자기 스킬 1을 쓰고 돌아간다')}
+    </table>
+    <h3>기체별 기술</h3>
+    <table>${CHARACTER_IDS.map((id) => { const c = CHARACTERS[id]!; return `<tr><th>${c.name}</th><td>${c.type}</td><td>${c.skillNames.map((n, i) => `<b>${n}</b> ${c.skillTips[i]}`).join('<br />')}<br /><b>${c.ultimate.name}</b> 필살기</td></tr>`; }).join('')}</table></div>`;
   $('.back', root).onclick = back;
 }
 

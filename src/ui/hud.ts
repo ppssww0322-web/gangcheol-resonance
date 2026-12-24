@@ -27,9 +27,9 @@ export class Hud {
   private bannerT = 0;
   private lastTime = '';
 
-  constructor(private readonly human: number, chars: readonly string[], portraits: readonly string[], private readonly calm: boolean, onSkip: () => void, onPause: () => void) {
+  constructor(private readonly human: number, chars: readonly string[], allies: BattleState['allies'], portraits: readonly string[], private readonly calm: boolean, onSkip: () => void, onPause: () => void) {
     this.root.className = 'hud';
-    this.sides = [this.buildSide('me', chars[human]!, portraits[human]!), this.buildSide('foe', chars[1 - human]!, portraits[1 - human]!)];
+    this.sides = [this.buildSide('me', chars[human]!, allies[human as 0 | 1], portraits[human]!), this.buildSide('foe', chars[1 - human]!, allies[(1 - human) as 0 | 1], portraits[1 - human]!)];
     const middle = el('clock', this.root);
     this.time = el('time', middle, '180');
     const pause = document.createElement('button');
@@ -47,7 +47,7 @@ export class Hud {
     this.root.append(this.skipButton);
   }
 
-  private buildSide(cls: string, char: string, portrait: string): Side {
+  private buildSide(cls: string, char: string, allies: readonly string[], portrait: string): Side {
     const root = el(`side ${cls}`, this.root);
     const face = el('face', root);
     face.style.backgroundImage = `url(${portrait})`;
@@ -60,7 +60,8 @@ export class Hud {
     const ki = el('ki-fill', el('ki', info));
     const row = el('row', info);
     const subs = [0, 1, 2, 3].map(() => el('sub-fill', el('sub', row)));
-    const assists = Object.values(ASSISTS).map((a) => {
+    const assists = allies.map((id) => {
+      const a = ASSISTS[id]!;
       const icon = el('assist', row, a.name);
       return el('assist-wait', icon);
     });
@@ -110,7 +111,8 @@ export class Hud {
         b.style.transform = `scaleY(${v})`;
         b.classList.toggle('full', v === 1);
       });
-      Object.values(ASSISTS).forEach((a, k) => {
+      s.allies[i as 0 | 1].forEach((id, k) => {
+        const a = ASSISTS[id]!;
         const wait = (k === 0 ? f.cd1 : f.cd2) / a.cooldown;
         ui.assists[k]!.style.transform = `scaleY(${wait})`;
         ui.assists[k]!.parentElement!.classList.toggle('ready', wait === 0);
@@ -142,7 +144,7 @@ export class Hud {
     if (text !== this.lastTime) { this.time.textContent = this.lastTime = text; this.time.classList.toggle('hurry', !s.training && s.time < 600); }
     this.root.classList.toggle('cinema', s.cut !== null);
     const name = s.cut && s.cut.t > 96 && s.cut.t < 150 ? CHARACTERS[s.fighters[s.cut.who as 0 | 1].char]!.ultimate.name : '';
-    if (this.ultName.textContent !== name) { this.ultName.textContent = name; this.ultName.classList.toggle('show', name !== ''); }
+    if (this.ultName.textContent !== name) { this.ultName.textContent = name; this.ultName.style.setProperty('--n', String(Math.max(5, name.length))); this.ultName.classList.toggle('show', name !== ''); }
     this.skipButton.hidden = !(s.cut && s.skippable && s.cut.t > 20);
 
     const me = s.fighters[this.human as 0 | 1];
