@@ -5,7 +5,7 @@
 SPEC.md는 사용자가 준 원문이므로 고치지 않는다. 바뀐 결정은 PROGRESS.md에 적는다.
 
 ## 현재 단계
-- 0단계 완료. 1단계는 만들기 완료, **사용자 평가 대기**(타격감·속도·조작감 각 5점 만점, 모두 4점 이상이어야 2단계로).
+- 0단계 완료. 1단계는 1차 피드백(소리·연타·관절·대시·큰 동작·땅 깨기)을 반영했고 **재평가 대기**(타격감·속도·조작감 각 5점 만점, 모두 4점 이상이어야 2단계로).
 - 한 단계가 끝나면 테스트 → 커밋 → 푸시 → PROGRESS.md 갱신 → 15줄 이내 보고 → 멈춤. 사용자가 "다음"이라고 해야 이어간다.
 - 1단계(재미)와 2단계(디자인)는 사용자 승인 없이 넘어가지 않는다.
 
@@ -13,7 +13,7 @@ SPEC.md는 사용자가 준 원문이므로 고치지 않는다. 바뀐 결정�
 | 위치 | 내용 |
 |---|---|
 | `src/sim/` | 전투 계산. 화면·시간·네트워크를 모른다. `step.ts` 규칙, `state.ts` 상태, `cpu.ts` 상대 |
-| `src/render/` | Three.js 3D 그리기. `fighterModel.ts` 기체, `poses.ts`+`animator.ts` 동작, `battleView.ts` 카메라·이펙트, `arena.ts` 임시 경기장 |
+| `src/render/` | Three.js 3D 그리기. `fighterModel.ts` 기체, `poses.ts`+`animator.ts` 동작, `battleView.ts` 카메라·이펙트, `ground.ts` 땅 깨기 바위판, `arena.ts` 임시 경기장 |
 | `src/battle.ts` | 한 판 진행(초당 60번 계산 + 화면 그리기 연결) |
 | `src/audio/` | 효과음 즉석 합성 |
 | `src/ui/` | HTML/CSS 화면. `controls.ts` 키보드·터치·게임패드, `hud.ts` 체력 표시, `screens.ts` 메뉴, `settings.ts` 설정 저장 |
