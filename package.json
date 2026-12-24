@@ -12,7 +12,8 @@
     "typecheck": "tsc --noEmit",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "check:title": "node scripts/check-title.cjs"
+    "check:title": "node scripts/check-title.cjs",
+    "check:battle": "node scripts/check-battle.cjs"
   },
   "dependencies": {
     "@fontsource/black-han-sans": "5.3.1",

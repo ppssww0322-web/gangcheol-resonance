@@ -5,17 +5,19 @@
 SPEC.md는 사용자가 준 원문이므로 고치지 않는다. 바뀐 결정은 PROGRESS.md에 적는다.
 
 ## 현재 단계
-- 0단계 완료(단, GitHub Pages 켜기는 PROGRESS.md 확인). 다음은 1단계.
+- 0단계 완료. 1단계는 만들기 완료, **사용자 평가 대기**(타격감·속도·조작감 각 5점 만점, 모두 4점 이상이어야 2단계로).
 - 한 단계가 끝나면 테스트 → 커밋 → 푸시 → PROGRESS.md 갱신 → 15줄 이내 보고 → 멈춤. 사용자가 "다음"이라고 해야 이어간다.
 - 1단계(재미)와 2단계(디자인)는 사용자 승인 없이 넘어가지 않는다.
 
 ## 폴더 구조
 | 위치 | 내용 |
 |---|---|
-| `src/sim/` | 전투 계산. 화면·시간·네트워크를 모른다 |
-| `src/render/` | Three.js 3D 그리기 |
-| `src/ui/` | HTML/CSS 화면 |
-| `src/data/` | 캐릭터·스테이지·대사·밸런스 수치(1단계에서 생성). 한국어 주석 필수 |
+| `src/sim/` | 전투 계산. 화면·시간·네트워크를 모른다. `step.ts` 규칙, `state.ts` 상태, `cpu.ts` 상대 |
+| `src/render/` | Three.js 3D 그리기. `fighterModel.ts` 기체, `poses.ts`+`animator.ts` 동작, `battleView.ts` 카메라·이펙트, `arena.ts` 임시 경기장 |
+| `src/battle.ts` | 한 판 진행(초당 60번 계산 + 화면 그리기 연결) |
+| `src/audio/` | 효과음 즉석 합성 |
+| `src/ui/` | HTML/CSS 화면. `controls.ts` 키보드·터치·게임패드, `hud.ts` 체력 표시, `screens.ts` 메뉴, `settings.ts` 설정 저장 |
+| `src/data/` | 캐릭터·스테이지·대사·밸런스 수치. `battle.ts` 공통 규칙, `moves.ts` 기술, `cpu.ts` 난이도. 한국어 주석 필수 |
 | `tests/` | vitest 자동 테스트 |
 | `scripts/` | Playwright 화면 확인 |
 | `docs/screenshots/` | 단계별 확인 캡처 |
@@ -29,6 +31,9 @@ SPEC.md는 사용자가 준 원문이므로 고치지 않는다. 바뀐 결정�
 | `npm test` | 자동 테스트 |
 | `npm run build` | 타입 검사 + `dist/` 빌드 |
 | `npm run check:title` | 빌드된 타이틀 화면 캡처·검사(먼저 build). 주소를 붙이면 배포본을 검사 |
+| `npm run check:battle -- pc` | 키보드 전투 확인·캡처(먼저 build) |
+| `npm run check:battle -- touch` | 폰 화면에서 터치만으로 한 판 끝까지(약 2~3분) |
+| `npm run check:battle -- hash` | 같은 입력 3,600프레임 결과가 node와 브라우저에서 같은지 |
 
 Playwright는 작업 환경에 미리 설치된 것을 쓴다(package.json에 넣지 않음).
 

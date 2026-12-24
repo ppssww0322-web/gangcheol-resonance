@@ -1,5 +1,5 @@
 // 타이틀 화면 확인. 먼저 npm run build. GitHub Pages처럼 하위 주소에서 dist를 띄워 캡처한다.
-// 결과: docs/screenshots/stage0-*.png  (Playwright는 작업 환경에 미리 설치된 것을 쓴다)
+// 결과: docs/screenshots/title-*.png  (Playwright는 작업 환경에 미리 설치된 것을 쓴다)
 // 배포된 주소를 확인하려면: node scripts/check-title.cjs https://.../
 const http = require('node:http');
 const fs = require('node:fs');
@@ -52,7 +52,7 @@ const views = [
       check(await page.evaluate(() => document.fonts.check("20px 'Black Han Sans'", '강철공명')), `${name}: 제목 글꼴`);
       check((await page.isVisible('#rotate')) === (name === 'phone-portrait'), `${name}: 가로 안내 표시 여부`);
       check(errors.length === 0, `${name}: 오류 없음 ${errors.join(' | ')}`);
-      await page.screenshot({ path: path.join(out, `stage0-${name}.png`) });
+      await page.screenshot({ path: path.join(out, `title-${name}.png`) });
       await page.close();
     }
   } finally {
