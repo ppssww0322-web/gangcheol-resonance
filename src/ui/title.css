@@ -86,3 +86,9 @@ h1 {
 }
 #rotate svg { width: 88px; fill: none; stroke: #2fe0c8; stroke-width: 3; stroke-linecap: round; }
 @media (orientation: portrait) and (pointer: coarse) { #rotate { display: grid; } }
+
+/* 폰 가로 화면: 버튼 네 개를 한 줄에 놓아 세로 문구를 가리지 않게 한다. */
+@media (max-height: 480px) {
+  .menu { gap: 8px; max-width: 64vw; }
+  .menu button { padding-left: 12px; padding-right: 12px; }
+}

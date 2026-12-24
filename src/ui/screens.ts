@@ -2,6 +2,8 @@ import { CHARACTER_IDS, CHARACTERS } from '../data/characters';
 import type { BattleSetup } from '../battle';
 import type { BattleState } from '../sim/state';
 import { HP_BAR, MATCH_TIME, MAX_HP } from '../data/battle';
+import type { Sfx } from '../audio/sfx';
+import { FAMILIES, type Family, SOUNDS } from '../audio/sounds';
 import { ACTION_NAMES, type Action, DEFAULT_SETTINGS, keyLabel, keyOwner, saveSettings, type Settings } from './settings';
 
 const $ = <T extends HTMLElement = HTMLElement>(q: string, root: ParentNode = document) => root.querySelector<T>(q)!;
@@ -54,14 +56,19 @@ export function buildHelp(settings: Settings, back: () => void): void {
     <header><button class="line back">뒤로</button><h2>조작법</h2></header>
     <div class="scroll"><table>
       ${row(k('up') + k('left') + k('down') + k('right'), '이동', '상대를 자동으로 바라본다. 폰은 화면 왼쪽을 눌러 조이스틱')}
-      ${row(k('melee'), '근접', '연타하면 콤보. 셋째 타부터 앞 = 밀쳐내기, 뒤 = 끌어당기기, 점프 = 띄우기')}
-      ${row(k('jump'), '점프', '두 번까지. 띄운 직후 누르면 따라 올라가 공중 콤보')}
-      ${row(k('dash'), '코어 대시', '기력을 써서 돌진. 콤보 중에 누르면 날아간 상대를 쫓아간다')}
+      ${row(k('melee'), '근접', '연타하면 콤보. 두 번 친 뒤부터 아래처럼 갈라진다')}
+      ${row(`${k('melee')} + 앞 · 뒤 · 옆`, '연타 갈래', '앞 = 파고드는 한 방, 뒤 = 몸통·다리 연타와 끌어당기기, 옆 = 회전 공격과 쓸기')}
+      ${row(`${k('melee')} 한 박자 쉬고`, '모아치기', '둘째 타 뒤 = 가장 센 한 방, 셋째·넷째 타 뒤 = 공중제비를 돌아 땅 부수기')}
+      ${row(`연타 중 ${k('jump')}`, '띄우기', '띄운 뒤 다시 점프하면 따라 올라가 공중 콤보')}
+      ${row(k('jump'), '점프', '두 번까지. 공중에서도 공격과 대시를 쓸 수 있다')}
+      ${row(k('dash'), '코어 대시', '방향 없이, 또는 앞과 함께 누르면 상대에게 돌진. 직후에 근접을 누르면 전용 공격')}
+      ${row(`${k('dash')} + 옆 · 뒤 · 대각선`, '방향 대시', '누른 쪽으로 짧게 빠르게. 뒤는 백덤블링. 공중에서도 된다. 기력을 조금 쓴다')}
+      ${row(`맞는 중 ${k('dash')} + 옆 · 뒤`, '탈출', '세 대 넘게 맞았을 때 빠져나간다. 기력 20%, 10초에 한 번')}
       ${row(k('shot'), '원거리', '작은 탄. 대시로 뚫린다')}
       ${row(k('guard'), '가드', '정면을 막는다. 오래 막으면 깨진다. 가드한 채 근접 = 잡기')}
       ${row(k('sub'), '잔상 회피', '맞은 직후 누르면 상대 뒤로 이동. 회피 칸 1개')}
       ${row(k('charge'), '기력 충전', '누르고 있는 동안 찬다. 무방비')}
-      ${row(k('skill1') + k('skill2'), '스킬', '기력 4분의 1')}
+      ${row(k('skill1') + k('skill2'), '스킬', '기력 4분의 1. 강림의 스킬 2는 땅을 갈라 뻗는다(뛰면 피할 수 있다)')}
       ${row(k('ult'), '필살기', '기력 60%. 첫 타가 맞으면 컷신')}
       ${row(k('awaken'), '각성', '체력 35% 이하에서 한 번, 15초')}
       ${row(k('assist1') + k('assist2'), '지원', '철산은 띄우고, 설린은 멀리서 멈춰 세운다')}
@@ -69,7 +76,36 @@ export function buildHelp(settings: Settings, back: () => void): void {
   $('.back', root).onclick = back;
 }
 
-export function buildSettings(settings: Settings, change: () => void, back: () => void): void {
+/** 효과음 들어보기. 누르면 소리가 나고 그 번호가 게임에 바로 쓰인다. */
+export function buildSounds(settings: Settings, sfx: Sfx, back: () => void): void {
+  const root = $('#sounds');
+  const row = (f: Family) => `
+    <fieldset class="sound"><legend>${SOUNDS[f].label}<small>${SOUNDS[f].when}</small></legend>${SOUNDS[f].picks.map((p, i) => `
+      <button data-family="${f}" data-pick="${i}" aria-pressed="${settings.sounds[f] === i}"><b>${i + 1}</b><span>${p.name}</span></button>`).join('')}</fieldset>`;
+  root.innerHTML = `
+    <header><button class="line back">뒤로</button><h2>소리 고르기</h2><button class="ink mix">섞어 듣기</button></header>
+    <p class="note">누르면 네 번 이어서 들려주고, 고른 소리가 게임에 바로 쓰여요</p>
+    <div class="scroll">${FAMILIES.map(row).join('')}</div>`;
+  for (const b of root.querySelectorAll<HTMLElement>('[data-pick]')) {
+    b.onclick = () => {
+      const family = b.dataset['family'] as Family;
+      settings.sounds = { ...settings.sounds, [family]: Number(b.dataset['pick']) };
+      sfx.picks = settings.sounds;
+      saveSettings(settings);
+      for (const o of root.querySelectorAll(`[data-family="${family}"]`)) o.setAttribute('aria-pressed', String(o === b));
+      const gap = family === 'punch' || family === 'kick' ? 0.2 : 0.6;
+      for (let i = 0; i < 4; i++) sfx.strike(family, i === 3 ? 1 : 0.6, undefined, i * gap, i);
+    };
+  }
+  $('.mix', root).onclick = () => {
+    // 실제 콤보와 비슷한 순서로 섞어 들려준다.
+    const list: [Family, number, number][] = [['punch', 0.5, 0], ['punch', 0.5, 0.2], ['kick', 0.5, 0.4], ['kick', 0.6, 0.6], ['punch', 1, 0.95], ['smash', 0.65, 0.97], ['thud', 0.9, 1.6], ['kick', 1, 2.2], ['blast', 0.6, 2.22], ['thud', 1, 3]];
+    for (const [f, power, at] of list) sfx.strike(f, power, undefined, at);
+  };
+  $('.back', root).onclick = back;
+}
+
+export function buildSettings(settings: Settings, change: () => void, back: () => void, sounds: () => void): void {
   const root = $('#settings');
   const slider = (id: string, name: string, min: number, max: number, value: number, unit: string) =>
     `<label class="slide"><span>${name}</span><input type="range" id="${id}" min="${min}" max="${max}" step="5" value="${value}" /><output>${value}${unit}</output></label>`;
@@ -79,6 +115,7 @@ export function buildSettings(settings: Settings, change: () => void, back: () =
       <div>
         <h3>소리와 화면</h3>
         ${slider('volume', '음량', 0, 100, settings.volume, '%')}
+        <button class="line sounds">때리는 소리 고르기</button>
         <div class="choice"><span>화질</span>${(['low', 'mid', 'high'] as const).map((q, i) => `<button data-quality="${q}" aria-pressed="${settings.quality === q}">${'하중상'[i]}</button>`).join('')}</div>
         <label class="check"><input type="checkbox" id="calm" ${settings.calm ? 'checked' : ''} /><span>번쩍임과 흔들림 줄이기</span></label>
         <h3>터치 조작</h3>
@@ -156,9 +193,10 @@ export function buildSettings(settings: Settings, change: () => void, back: () =
     settings.keys = { ...DEFAULT_SETTINGS.keys };
     done();
     leave();
-    buildSettings(settings, change, back);
+    buildSettings(settings, change, back, sounds);
   };
   $('.back', root).onclick = () => { leave(); back(); };
+  $('.sounds', root).onclick = () => { leave(); sounds(); };
 }
 
 export function buildPause(actions: { resume: () => void; settings: () => void; help: () => void; quit: () => void }): void {

@@ -1,5 +1,6 @@
 import type { ButtonName } from '../sim/input';
 import type { Quality } from '../render/battleView';
+import { DEFAULT_PICKS, type SoundPicks } from '../audio/sfx';
 
 export type MoveKey = 'up' | 'down' | 'left' | 'right';
 export type Action = MoveKey | Exclude<ButtonName, 'skip'>;
@@ -7,6 +8,8 @@ export type Action = MoveKey | Exclude<ButtonName, 'skip'>;
 export interface Settings {
   keys: Record<Action, string>;
   volume: number;
+  /** 효과음 계열마다 고른 후보 번호(0부터). */
+  sounds: SoundPicks;
   quality: Quality;
   /** 번쩍임과 흔들림 줄이기. */
   calm: boolean;
@@ -16,7 +19,7 @@ export interface Settings {
 
 export const ACTION_NAMES: Record<Action, string> = {
   up: '앞으로', down: '뒤로', left: '왼쪽', right: '오른쪽',
-  melee: '근접', jump: '점프', shot: '원거리', dash: '코어 대시', guard: '가드', sub: '잔상 회피', charge: '기력 충전',
+  melee: '근접', jump: '점프', shot: '원거리', dash: '대시', guard: '가드', sub: '잔상 회피', charge: '기력 충전',
   skill1: '스킬 1', skill2: '스킬 2', ult: '필살기', awaken: '각성', assist1: '지원 1', assist2: '지원 2',
 };
 
@@ -27,6 +30,7 @@ export const DEFAULT_SETTINGS: Settings = {
     skill1: 'KeyQ', skill2: 'KeyE', ult: 'KeyR', awaken: 'KeyF', assist1: 'KeyG', assist2: 'KeyH',
   },
   volume: 70,
+  sounds: { ...DEFAULT_PICKS },
   quality: 'mid',
   calm: false,
   touch: { stick: 100, size: 100, opacity: 80, x: 0, y: 0 },
@@ -39,7 +43,7 @@ export function loadSettings(): Settings {
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) base.calm = true;
   try {
     const saved = JSON.parse(localStorage.getItem(STORE) ?? '{}') as Partial<Settings>;
-    return { ...base, ...saved, keys: { ...base.keys, ...saved.keys }, touch: { ...base.touch, ...saved.touch } };
+    return { ...base, ...saved, keys: { ...base.keys, ...saved.keys }, sounds: { ...base.sounds, ...saved.sounds }, touch: { ...base.touch, ...saved.touch } };
   } catch {
     return base;
   }

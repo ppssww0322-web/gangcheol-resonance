@@ -9,7 +9,7 @@ import { CHARACTER_IDS } from './data/characters';
 import { renderPortrait } from './render/battleView';
 import { createTitleScene } from './render/titleScene';
 import { Controls } from './ui/controls';
-import { buildHelp, buildPause, buildResult, buildSettings, buildSetup, showOnly } from './ui/screens';
+import { buildHelp, buildPause, buildResult, buildSettings, buildSounds, buildSetup, showOnly } from './ui/screens';
 import { loadSettings } from './ui/settings';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#stage')!;
@@ -34,9 +34,10 @@ function startApp(renderer: THREE.WebGLRenderer): void {
   let battle: Battle | null = null;
   let portraits: Record<string, string> | null = null;
   sfx.setVolume(settings.volume);
+  sfx.picks = settings.sounds;
   addEventListener('pointerdown', () => sfx.unlock(), true);
   addEventListener('keydown', () => sfx.unlock(), true);
-  document.addEventListener('click', (e) => { if ((e.target as Element).closest('button')) sfx.ui((e.target as Element).closest('.ink') !== null); });
+  document.addEventListener('click', (e) => { if ((e.target as Element).closest('button:not([data-pick], .mix)')) sfx.ui((e.target as Element).closest('.ink') !== null); });
 
   const resize = () => {
     const limit = { low: 1, mid: 1.5, high: 2 }[settings.quality];
@@ -60,8 +61,12 @@ function startApp(renderer: THREE.WebGLRenderer): void {
       sfx.setVolume(settings.volume);
       battle?.setOptions(settings);
       resize();
-    }, back);
+    }, back, () => openSounds(() => openSettings(back)));
     showOnly('settings');
+  };
+  const openSounds = (back: () => void) => {
+    buildSounds(settings, sfx, back);
+    showOnly('sounds');
   };
   const openHelp = (back: () => void) => {
     buildHelp(settings, back);
@@ -128,6 +133,7 @@ function startApp(renderer: THREE.WebGLRenderer): void {
   document.querySelector<HTMLElement>('[data-go=setup]')!.onclick = goSetup;
   document.querySelector<HTMLElement>('[data-go=help]')!.onclick = () => openHelp(goTitle);
   document.querySelector<HTMLElement>('[data-go=settings]')!.onclick = () => openSettings(goTitle);
+  document.querySelector<HTMLElement>('[data-go=sounds]')!.onclick = () => openSounds(goTitle);
   resize();
 
   let last = performance.now();
