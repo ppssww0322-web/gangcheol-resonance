@@ -2,7 +2,7 @@
 //   node scripts/check-battle.cjs pc      키보드로 주요 행동을 해 보고 캡처
 //   node scripts/check-battle.cjs touch   폰 가로 화면에서 터치만으로 한 판 끝까지 (약 2~3분)
 //   node scripts/check-battle.cjs hash    같은 입력 3,600프레임의 결과가 node와 브라우저에서 같은지
-// 결과: docs/screenshots/stage3-*.png  (Playwright는 작업 환경에 미리 설치된 것을 쓴다)
+// 결과: docs/screenshots/stage4-*.png  (Playwright는 작업 환경에 미리 설치된 것을 쓴다)
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -32,7 +32,7 @@ async function open(browser, server, options) {
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   await page.goto(`http://localhost:${server.address().port}/`);
   await page.waitForSelector('#stage[data-ready]', { state: 'attached' });
-  return { page, errors, shot: (name) => page.screenshot({ path: path.join(out, `stage3-${name}.png`) }) };
+  return { page, errors, shot: (name) => page.screenshot({ path: path.join(out, `stage4-${name}.png`) }) };
 }
 
 const fighting = (page) => page.waitForFunction(() => window.__battle?.phase === 'fight', null, { timeout: 60000 });
@@ -67,9 +67,15 @@ async function pc(browser, server) {
   await shot('setup');
   await page.click('[data-slot=foe]');
   await page.click('[data-id=yuhwa]');
+  await page.click('[data-slot=stage]');
+  await page.waitForFunction(() => [...document.querySelectorAll('.places img')].every((i) => i.naturalWidth > 0), null, { timeout: 10000 });
+  check(await page.locator('.places .card').count() === 11, '스테이지 10곳과 무작위를 고를 수 있음');
+  await page.click('[data-stage=temple]');
+  await shot('setup-stage');
   await page.click('[data-level=training]');
   await page.click('.go');
   await fighting(page);
+  check(await state(page, () => window.__stage === 'temple'), '고른 스테이지에서 싸움');
   await page.waitForTimeout(900);
   await shot('fight');
   await page.keyboard.down('KeyU');
@@ -91,7 +97,12 @@ async function pc(browser, server) {
   await page.waitForFunction(() => !window.__battle.cut, null, { timeout: 9000 });
   check(await state(page, () => window.__battle.fighters[0].maxCombo >= 5), '필살기 컷신 끝까지');
   const load = await state(page, () => window.__render);
-  check(load.triangles < 120000, `한 화면 삼각형 ${load.triangles}개, 그리기 ${load.calls}번`);
+  // 배경이 생기며 3단계의 한도 12만에서 올렸다. 가장 무거운 사원으로 잰다.
+  check(load.triangles < 170000, `한 화면 삼각형 ${load.triangles}개, 그리기 ${load.calls}번`);
+  await page.waitForFunction(() => window.__music === 'temple', null, { timeout: 15000 });
+  await page.keyboard.press('Escape');
+  await page.click('.quit');
+  check(await state(page, () => window.__music === null), '배경 음악: 싸울 때 켜지고 나오면 꺼짐');
   check(errors.length === 0, `PC 오류 없음 ${errors.join(' | ')}`);
 }
 

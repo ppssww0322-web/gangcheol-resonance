@@ -267,14 +267,14 @@ export function dome(k: StageKit): StageLook {
   k.flow(kg, 'float s = abs(uv.x - 0.5 + 0.2 * sin(uv.y * 26.0 + t * 1.2)); if (s > 0.28) discard; vec3 c = mix(vec3(0.05, 0.30, 0.26), vec3(0.20, 0.58, 0.38), uv.y); o = vec4(pow(c, vec3(2.2)), 1.0);');
   // 고래: 몸통은 천천히 돌고 꼬리는 따로 흔들린다.
   const whale = (s: number, deg: number, r: number, y: number, speed: number) => {
-    const main = 0x3f7f90;
+    const main = 0x4f97a8;
     const body = k.prop([
       place(loft([{ y: -5, w: 0.7, d: 0.6 }, { y: -3, w: 1.7, d: 1.5 }, { y: 0, w: 3.1, d: 2.7 }, { y: 2.6, w: 3.2, d: 2.8, z: 0.1 }, { y: 4.6, w: 2.3, d: 1.9, z: 0.15 }, { y: 5.6, w: 1, d: 0.8, z: 0.1 }]), main, [0, 0, 0], [Math.PI / 2, 0, 0]),
-      place(loft([{ y: -2.4, w: 1.1, d: 0.5 }, { y: 0.6, w: 2.4, d: 0.8 }, { y: 3.4, w: 2.5, d: 0.8 }, { y: 5.2, w: 1.5, d: 0.5 }]), 0xcfe5df, [0, -1.12, 0], [Math.PI / 2, 0, 0]),
-      ...[-1, 1].flatMap((x) => [plate([[0, 0.7], [2.9, -1], [3.5, -2], [2.4, -1.8], [0, -0.7]], 0.22, main, [x * 1.3, -0.8, 1.9], [Math.PI / 2, 0, x > 0 ? 0 : Math.PI], ), ...[0, 1, 2, 3].map((i) => box(0.05, 0.05, 3.2 - i * 0.3, 0x86b8b8, [x * (0.25 + i * 0.27), -1.52 + i * 0.05, 2.4]))]),
+      place(loft([{ y: -2.4, w: 1.1, d: 0.5 }, { y: 0.6, w: 2.3, d: 1.1 }, { y: 3.4, w: 2.3, d: 1.1 }, { y: 5.2, w: 1.5, d: 0.5 }]), 0xd6ebe4, [0, -0.98, 0], [Math.PI / 2, 0, 0]),
+      ...[-1, 1].flatMap((x) => [plate([[0, 0.7], [x * 2.4, -0.9], [x * 2.9, -2], [x * 1.9, -1.7], [0, -0.7]], 0.22, main, [x * 1.3, -0.7, 1.9], [Math.PI / 2, 0, x * -0.35]), ...[0, 1, 2, 3].map((i) => box(0.05, 0.05, 3.2 - i * 0.3, 0x86b8b8, [x * (0.25 + i * 0.27), -1.27 + i * 0.05, 2.4]))]),
       plate([[0, 0], [1.2, 0], [0.2, 0.75]], 0.16, main, [0, 1.15, -1.7], [0, Math.PI / 2, 0]),
     ], k.spot(deg, r, y, 0, 0, 0, s), false);
-    const tail = k.prop([place(loft([{ y: -2.4, w: 0.45, d: 0.3 }, { y: 0, w: 0.75, d: 0.6 }]), main, [0, 0, 0], [Math.PI / 2, 0, 0]), ...[-1, 1].map((x) => plate([[0, 0.5], [2.1, -0.5], [2.6, -1.4], [1.3, -1], [0, -0.7]], 0.16, main, [0, 0, -2.4], [Math.PI / 2, 0, x > 0 ? 0 : Math.PI]))], null, false);
+    const tail = k.prop([place(loft([{ y: -2.4, w: 0.45, d: 0.3 }, { y: 0, w: 0.75, d: 0.6 }]), main, [0, 0, 0], [Math.PI / 2, 0, 0]), ...[-1, 1].map((x) => plate([[0, 0.5], [x * 2.1, -0.5], [x * 2.6, -1.4], [x * 1.3, -1], [0, -0.7]], 0.16, main, [0, 0, -2.4], [Math.PI / 2, 0, 0]))], null, false);
     body.group.add(tail.group);
     const eye = k.glowProp([-1, 1].map((x) => place(new THREE.SphereGeometry(0.11, 6, 5), 0xd8fff4, [x * 1.36, -0.15, 3.6])));
     body.group.add(eye);

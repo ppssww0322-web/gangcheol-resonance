@@ -90,7 +90,7 @@ export function temple(k: StageKit): StageLook {
   const spin = (deg: number, r: number, y: number, size: number, teeth: number, speed: number, c = 0xb07a3a) => {
     const holder = new THREE.Group();
     k.spot(deg, r, y).decompose(holder.position, holder.quaternion, holder.scale);
-    const p = k.prop(gear(size, size * 0.13, teeth, c, 0x6d4326));
+    const p = k.prop(gear(size, size * 0.13, teeth, c, 0x6d4326), null, false);
     holder.add(p.group);
     k.group.add(holder);
     k.every((t) => { p.group.rotation.z = t * speed; });
@@ -102,7 +102,7 @@ export function temple(k: StageKit): StageLook {
   spin(258, 42, 3.5, 4.2, 13, -0.14);
   k.far.push(...k.move(hall(8, 7, 3.2, 3), k.spot(66, 36)), ...k.move(hall(12, 7, 3.4, 1), k.spot(130, 32)), ...k.move(hall(12, 7.5, 3.4, 2), k.spot(200, 34)), ...k.move(hall(7.5, 6.5, 3, 3), k.spot(296, 33)));
   // 낮은 담과 석등
-  for (let i = 0; i < 30; i++) if (i % 10 && (i + 1) % 10) k.solid.push(...k.move([box(5.2, 1.5, 0.6, 0xe6d5c2, [0, 0.75, 0]), box(5.2, 0.45, 0.72, 0x9a8474, [0, 0.2, 0]), place(loft([{ y: 1.45, w: 5.4, d: 1.5 }, { y: 1.55, w: 5.4, d: 1.45 }, { y: 1.95, w: 5.4, d: 0.24 }]), tile), beam([-2.6, 2, 0], [2.6, 2, 0], 0.1, trim)], k.spot(i * 12 + 6, 23.6)));
+  for (let i = 0; i < 30; i++) if (i % 10 && (i + 1) % 10) k.far.push(...k.move([box(5.2, 1.5, 0.6, 0xe6d5c2, [0, 0.75, 0]), box(5.2, 0.45, 0.72, 0x9a8474, [0, 0.2, 0]), place(loft([{ y: 1.45, w: 5.4, d: 1.5 }, { y: 1.55, w: 5.4, d: 1.45 }, { y: 1.95, w: 5.4, d: 0.24 }]), tile), beam([-2.6, 2, 0], [2.6, 2, 0], 0.1, trim)], k.spot(i * 12 + 6, 23.6)));
   for (let i = 0; i < 10; i++) {
     const d = i * 36 + 18;
     k.solid.push(...k.move([rod(0.62, 0.4, 0xa99a8c, [0, 0.2, 0], [0, 0, 0], 8), rod(0.22, 1.3, 0xb8a898, [0, 1, 0], [0, 0, 0], 8), rod(0.5, 0.26, 0xa99a8c, [0, 1.75, 0], [0, 0, 0], 8), ...[-1, 1].flatMap((x) => [-1, 1].map((z) => box(0.12, 0.6, 0.12, 0xa99a8c, [x * 0.28, 2.15, z * 0.28]))), cone(0.82, 0.55, 0x8c7c70, [0, 2.7, 0], [0, 0.4, 0], 8), rod(0.12, 0.3, gold, [0, 3.05, 0])], k.spot(d, 17.3)));
@@ -167,7 +167,7 @@ export function sanctum(k: StageKit): StageLook {
     k.solid.push(...k.move([place(loft([{ y: -s * 0.9, w: s * 0.5, d: s * 0.4 }, { y: -0.15, w: s * 1.7, d: s * 1.3 }, { y: 0.1, w: s * 1.6, d: s * 1.2 }]), 0x3a3056), ...(i % 3 ? [] : [box(s * 1.3, 0.06, 0.1, gold, [0, 0.14, 0])])], at));
   }
   // 갈라진 마더 코어
-  const core = createShatteredCore();
+  const core = createShatteredCore(k.low ? 12 : 18);
   const cm = k.spot(0, 41, 9.4);
   cm.decompose(core.group.position, core.group.quaternion, core.group.scale);
   core.group.scale.setScalar(6.2);

@@ -158,8 +158,8 @@ function smoothBorders(triangles: readonly (readonly THREE.Vector3[])[], owner: 
   }
 }
 
-function buildShardGeometries(centers: readonly THREE.Vector3[]): THREE.BufferGeometry[] {
-  const source = new THREE.IcosahedronGeometry(OUTER, DETAIL);
+function buildShardGeometries(centers: readonly THREE.Vector3[], detail: number): THREE.BufferGeometry[] {
+  const source = new THREE.IcosahedronGeometry(OUTER, detail);
   const pos = source.getAttribute('position');
   const triangles: [THREE.Vector3, THREE.Vector3, THREE.Vector3][] = [];
   const owner: number[] = [];
@@ -222,10 +222,10 @@ function buildShardGeometries(centers: readonly THREE.Vector3[]): THREE.BufferGe
   });
 }
 
-export function createShatteredCore(): ShatteredCore {
+export function createShatteredCore(detail = DETAIL): ShatteredCore {
   const group = new THREE.Group();
   const centers = cellCenters();
-  const shards: Shard[] = buildShardGeometries(centers).map((geometry, i) => {
+  const shards: Shard[] = buildShardGeometries(centers, detail).map((geometry, i) => {
     const material = new THREE.ShaderMaterial({
       vertexShader,
       fragmentShader,

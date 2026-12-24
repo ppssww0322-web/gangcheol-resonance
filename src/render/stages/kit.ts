@@ -89,7 +89,7 @@ export class StageKit {
       }
       float far = smoothstep(uHazeAt.x, uHazeAt.y, length(w.xz)) ; float deep = smoothstep(uHazeAt.z, uHazeAt.w, w.y);
       c = mix(c, uHaze, max(far, deep) * amount) * (1.0 + uFlash);
-      return c * (1.0 - uDark * 0.86) + uTint * uDark * 4.0; }`;
+      return c * (1.0 - uDark * 0.94) + uTint * uDark * 1.5; }`;
 
   /** three의 재질에 붓 자국, 안개, 필살기 어둠을 더한다. */
   tone<T extends THREE.Material>(m: T, brush: boolean, haze = 1): T {
