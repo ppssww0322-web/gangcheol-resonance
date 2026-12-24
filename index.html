@@ -18,20 +18,24 @@
         <p>멈춘 기계의 심장이 열둘로 갈라졌다</p>
       </div>
       <nav class="menu">
-        <button class="ink big" data-go="setup">전투 시작</button>
+        <button class="ink big" data-go="arcade">아케이드</button>
+        <button class="ink big" data-go="setup">배틀</button>
         <button class="line" data-go="help">조작법</button>
         <button class="line" data-go="settings">설정</button>
         <button class="line" data-go="sounds">소리 고르기</button>
         <a class="line" href="viewer/">기체 보기</a>
-        <p class="status">개발 2단계. 강림과 유화를 새로 만들었습니다. 경기장은 임시입니다</p>
       </nav>
     </main>
     <section id="setup" class="screen sheet" hidden></section>
+    <section id="arcade" class="screen sheet" hidden></section>
+    <section id="ladder" class="screen sheet" hidden></section>
+    <section id="finale" class="screen sheet small" hidden></section>
     <section id="help" class="screen sheet" hidden></section>
     <section id="settings" class="screen sheet" hidden></section>
     <section id="sounds" class="screen sheet" hidden></section>
     <section id="pause" class="screen sheet small" hidden></section>
     <section id="result" class="screen sheet small" hidden></section>
+    <div id="fade" aria-hidden="true"></div>
     <p id="no-webgl" hidden>이 브라우저에서 3D 화면을 켤 수 없습니다. 최신 크롬이나 엣지, 사파리로 열어 주세요.</p>
     <div id="rotate" role="alert">
       <svg viewBox="0 0 64 64" aria-hidden="true"><rect x="8" y="20" width="48" height="26" rx="4" /><path d="M50 30v6" /></svg>

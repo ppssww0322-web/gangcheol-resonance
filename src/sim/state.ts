@@ -48,6 +48,8 @@ export interface Fighter {
   awaken: number; awakenUsed: number;
   cd1: number; cd2: number;
   maxCombo: number;
+  /** 받는 피해 보정(100이 보통, 클수록 덜 다친다). CPU 보스에게만 쓴다. */
+  tough: number;
 }
 
 export interface Projectile {
@@ -107,15 +109,17 @@ export interface BattleOptions {
   training?: boolean;
   /** CPU전에서만 컷신을 건너뛸 수 있다. */
   skippable?: boolean;
+  /** 상대(1번)가 보스일 때의 피해 보정. */
+  bossTough?: number;
 }
 
-function createFighter(char: string, x: number, facing: number): Fighter {
+function createFighter(char: string, x: number, facing: number, tough: number): Fighter {
   return {
     char, x, y: 0, z: 0, vx: 0, vy: 0, vz: 0, facing, camYaw: facing,
     hp: MAX_HP, ki: START_KI, sub: MAX_SUB, guard: MAX_GUARD, guardWait: 0,
     st: 'free', t: 0, move: '', hitMask: 0, connected: 0, lean: 0, after: 0, afterT: 0, esc: 0, dashIn: 0, stun: 0, inv: 0, grit: 0, locked: 0, jumps: 0,
     held: 0, buf: 0, bufT: 0, subT: 0, comboHits: 0, comboDamage: 0, comboT: 0, sinceHit: 0, walled: 0,
-    awaken: 0, awakenUsed: 0, cd1: 0, cd2: 0, maxCombo: 0,
+    awaken: 0, awakenUsed: 0, cd1: 0, cd2: 0, maxCombo: 0, tough,
   };
 }
 
@@ -125,7 +129,7 @@ export function createBattle(options: BattleOptions): BattleState {
     frame: 0, phase: 'intro', phaseT: INTRO, time: MATCH_TIME, overtime: 0, winner: -1,
     hitstop: 0, slow: 0, cut: null, nextId: 1,
     training: options.training ? 1 : 0, skippable: options.skippable ? 1 : 0,
-    fighters: [createFighter(options.chars[0], 0 - gap, 0), createFighter(options.chars[1], gap, 512)],
+    fighters: [createFighter(options.chars[0], 0 - gap, 0, 100), createFighter(options.chars[1], gap, 512, options.bossTough ?? 100)],
     allies: options.allies ?? [['cheolsan', 'seolrin'], ['cheolsan', 'seolrin']],
     projectiles: [], assists: [], events: [],
   };

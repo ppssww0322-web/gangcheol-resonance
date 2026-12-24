@@ -103,7 +103,7 @@ export function buildSetup(setup: BattleSetup, portraits: Record<string, string>
 
 /** 초상화는 하나씩 만들어지는 대로 끼워 넣는다. */
 export function showPortrait(id: string, src: string): void {
-  for (const img of document.querySelectorAll<HTMLImageElement>(`#setup img[data-face="${id}"]`)) img.src = src;
+  for (const img of document.querySelectorAll<HTMLImageElement>(`.screen img[data-face="${id}"]`)) img.src = src;
 }
 
 export function buildHelp(settings: Settings, back: () => void): void {
@@ -278,7 +278,8 @@ export function gradeOf(s: BattleState): 'S' | 'A' | 'B' | 'C' {
   return score >= 62 ? 'S' : score >= 42 ? 'A' : score >= 24 ? 'B' : 'C';
 }
 
-export function buildResult(s: BattleState, again: () => void, setup: () => void): void {
+/** 결과 화면. buttons의 첫째가 큰 버튼이다. */
+export function buildResult(s: BattleState, buttons: readonly [string, () => void][]): void {
   const root = $('#result');
   const me = s.fighters[0];
   const bars = me.hp > HP_BAR ? '2줄 중 2줄째' : me.hp > 0 ? '마지막 줄' : '없음';
@@ -291,7 +292,6 @@ export function buildResult(s: BattleState, again: () => void, setup: () => void
       <div><dt>걸린 시간</dt><dd>${s.overtime ? '연장전' : `${Math.floor(used / 60)}분 ${used % 60}초`}</dd></div>
       <div><dt>최대 콤보</dt><dd>${me.maxCombo}타</dd></div>
     </dl>
-    <button class="ink big again">다시 붙기</button><button class="line setup">기체 바꾸기</button>`;
-  $('.again', root).onclick = again;
-  $('.setup', root).onclick = setup;
+    ${buttons.map(([text], i) => `<button class="${i ? 'line setup' : 'ink big again'}">${text}</button>`).join('')}`;
+  root.querySelectorAll<HTMLElement>('button').forEach((b, i) => { b.onclick = buttons[i]![1]; });
 }

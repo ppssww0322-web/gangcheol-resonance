@@ -9,6 +9,11 @@ import { Battle, type BattleSetup } from './battle';
 import { CHARACTER_IDS } from './data/characters';
 import { renderPortrait } from './render/battleView';
 import { createTitleScene } from './render/titleScene';
+import { ARCADE_LEVELS, type ArcadeRun, BOSS_TOUGH, createRun, FINAL_AT, isBoss, loadCleared, loadRun, RIVAL_AT, saveCleared, saveRun, stageOf } from './arcade';
+import { ENDINGS, FINAL_WINS, OPENINGS, pairTalk, parseTalk, RIVAL_WINS, type Tale } from './data/story';
+import type { BattleState } from './sim/state';
+import { buildArcade, buildFinale, buildLadder } from './ui/arcadeScreens';
+import { Talk, type TalkScene } from './ui/talk';
 import { Controls } from './ui/controls';
 import { buildHelp, buildPause, buildResult, buildSettings, buildSounds, buildSetup, showOnly, showPortrait } from './ui/screens';
 import { loadSettings } from './ui/settings';
@@ -34,6 +39,9 @@ function startApp(renderer: THREE.WebGLRenderer): void {
   const title = createTitleScene(renderer);
   const setup: BattleSetup = { mine: 'gangrim', foe: 'yuhwa', assists: ['cheolsan', 'seolrin'], level: 'easy', stage: 'random' };
   let battle: Battle | null = null;
+  let talk: Talk | null = null;
+  /** 지금 하는 아케이드. 배틀 모드면 null. */
+  let run: ArcadeRun | null = null;
   const portraits: Record<string, string> = {};
   let painting = false;
   sfx.setVolume(settings.volume);
@@ -51,19 +59,94 @@ function startApp(renderer: THREE.WebGLRenderer): void {
     renderer.setSize(innerWidth, innerHeight, false);
     title.resize(innerWidth, innerHeight, ratio);
     battle?.resize(innerWidth, innerHeight);
+    talk?.resize(innerWidth, innerHeight);
     if (battle && matchMedia('(orientation: portrait) and (pointer: coarse)').matches) pause();
   };
 
   const goTitle = () => showOnly('title');
   const goSetup = () => {
-    buildSetup(setup, portraits, fight, goTitle);
+    run = null;
+    buildSetup(setup, portraits, () => fade(fight), goTitle);
     showOnly('setup');
     if (!painting) paintPortraits();
+  };
+  const goArcade = () => {
+    run = null;
+    buildArcade(setup, loadRun(), loadCleared(), portraits, {
+      start: () => { run = createRun(setup.mine, setup.assists); saveRun(run); playTale(OPENINGS[run.mine]!, ladder); },
+      resume: () => { run = loadRun(); ladder(); },
+      back: goTitle,
+    });
+    showOnly('arcade');
+    if (!painting) paintPortraits();
+  };
+  /** 화면을 잠깐 어둡게 하고 장면을 바꾼다. 짓는 동안 멈칫하는 것도 가려진다. */
+  const veil = document.querySelector<HTMLElement>('#fade')!;
+  let changing = false;
+  const fade = (change: () => void) => {
+    // 이미 어두운 동안 이어지는 장면은 바로 바꾼다. 그 밖의 연타는 무시한다.
+    if (changing) return change();
+    if (veil.classList.contains('on')) return;
+    veil.classList.add('on');
+    setTimeout(() => {
+      changing = true;
+      try { change(); } finally { changing = false; }
+      requestAnimationFrame(() => requestAnimationFrame(() => veil.classList.remove('on')));
+    }, 230);
+  };
+  const playTalk = (scene: TalkScene, next: () => void) => fade(() => {
+    endBattle();
+    fullscreen();
+    talk = new Talk(renderer, scene, settings, () => fade(() => { endTalk(); next(); }));
+    talk.resize(innerWidth, innerHeight);
+    music.duck(0.55);
+    void music.play(scene.stage);
+    game.append(talk.root);
+    (document.activeElement as HTMLElement | null)?.blur();
+    showOnly(null);
+  });
+  const playTale = (t: Tale, next: () => void) => playTalk({ stage: t.stage, cast: t.cast, lines: parseTalk(t.text) }, next);
+  const endTalk = () => { talk?.dispose(); talk = null; };
+
+  // ── 아케이드 진행: 상대 소개 → 대화 → 전투 → (이긴 뒤 대화) → 다음 상대 ──
+  const ladder = () => {
+    const now = run!;
+    music.stop();
+    buildLadder(now, portraits, () => playTalk({ stage: stageOf(now), cast: [now.mine, now.foes[now.at]!], lines: pairTalk(now.mine, now.foes[now.at]!) }, fight), goTitle);
+    showOnly('ladder');
+    if (!painting) paintPortraits();
+  };
+  const arcadeSetup = (now: ArcadeRun): BattleSetup => ({ mine: now.mine, foe: now.foes[now.at]!, assists: now.assists, level: ARCADE_LEVELS[now.at]!, stage: stageOf(now), ...(isBoss(now) ? { bossTough: BOSS_TOUGH } : {}) });
+  const arcadeEnd = (now: ArcadeRun, state: BattleState): [string, () => void][] => {
+    now.seconds += state.frame / 60;
+    const leave = () => { endBattle(); goTitle(); };
+    if (state.winner !== 0) {
+      if (state.winner === 1) now.retries++;
+      saveRun(now);
+      return [[state.winner === 2 ? '재대결' : '이어하기', () => fade(fight)], ['타이틀로', leave]];
+    }
+    const at = now.at++;
+    const foe = now.foes[at]!;
+    const won = at === FINAL_AT ? FINAL_WINS[now.mine] : at === RIVAL_AT ? RIVAL_WINS[now.mine] : undefined;
+    const stage = battle!.stage;
+    const onward = at === FINAL_AT ? () => playTale(ENDINGS[now.mine]!, finale) : () => fade(() => { endBattle(); ladder(); });
+    if (at === FINAL_AT) saveCleared(now.mine); else saveRun(now);
+    return [['다음', won ? () => playTalk({ stage, cast: [now.mine, foe], lines: parseTalk(won), fallen: foe }, at === FINAL_AT ? onward : ladder) : onward], ['타이틀로', leave]];
+  };
+  const finale = () => {
+    music.stop();
+    buildFinale(run!, goArcade, goTitle);
+    showOnly('finale');
+  };
+  const fullscreen = () => {
+    // 폰에서는 전체 화면으로 넓게 쓴다. 지원하지 않는 기기(아이폰 등)는 그대로 진행한다.
+    if (controls.device !== 'touch' || document.fullscreenElement) return;
+    document.documentElement.requestFullscreen?.().then(() => (screen.orientation as { lock?: (o: string) => Promise<void> }).lock?.('landscape')).catch(() => {});
   };
   /** 12기의 초상화를 한 화면에 하나씩 그린다. 한꺼번에 그리면 폰에서 잠깐 멈춘다. */
   const paintPortraits = () => {
     const id = CHARACTER_IDS.find((c) => !portraits[c]);
-    painting = id !== undefined && !battle;
+    painting = id !== undefined && !battle && !talk;
     if (!painting || !id) return;
     showPortrait(id, portraits[id] = renderPortrait(renderer, id, false));
     requestAnimationFrame(paintPortraits);
@@ -98,17 +181,15 @@ function startApp(renderer: THREE.WebGLRenderer): void {
 
   function fight(): void {
     endBattle();
-    if (controls.device === 'touch') {
-      // 폰에서는 전체 화면으로 넓게 쓴다. 지원하지 않는 기기(아이폰 등)는 그대로 진행한다.
-      document.documentElement.requestFullscreen?.().then(() => (screen.orientation as { lock?: (o: string) => Promise<void> }).lock?.('landscape')).catch(() => {});
-    }
+    fullscreen();
+    const now = run;
     const seed = (Date.now() & 0x7fffffff) | 1;
-    battle = new Battle(renderer, setup, settings, controls, sfx, seed, (state) => {
+    battle = new Battle(renderer, now ? arcadeSetup(now) : setup, settings, controls, sfx, seed, (state) => {
       controls.release();
       controls.active = false;
       document.body.classList.remove('fighting');
       music.duck(0.5);
-      buildResult(state, fight, () => { endBattle(); goSetup(); });
+      buildResult(state, now ? arcadeEnd(now, state) : [['다시 붙기', () => fade(fight)], ['기체 바꾸기', () => { endBattle(); goSetup(); }]]);
       showOnly('result');
     }, pause);
     music.duck(1);
@@ -154,6 +235,7 @@ function startApp(renderer: THREE.WebGLRenderer): void {
   });
   addEventListener('resize', resize);
   document.querySelector<HTMLElement>('[data-go=setup]')!.onclick = goSetup;
+  document.querySelector<HTMLElement>('[data-go=arcade]')!.onclick = goArcade;
   document.querySelector<HTMLElement>('[data-go=help]')!.onclick = () => openHelp(goTitle);
   document.querySelector<HTMLElement>('[data-go=settings]')!.onclick = () => openSettings(goTitle);
   document.querySelector<HTMLElement>('[data-go=sounds]')!.onclick = () => openSounds(goTitle);
@@ -164,12 +246,15 @@ function startApp(renderer: THREE.WebGLRenderer): void {
     const dt = Math.min(0.1, Math.max(0, (now - last) / 1000));
     last = now;
     if (battle) battle.frame(dt);
+    else if (talk) talk.frame(dt);
     else title.render(now);
     // 화면 확인 스크립트가 "첫 화면이 그려졌는지" 알 수 있게 표시한다.
     canvas.dataset['ready'] = 'true';
   });
   // 개발·자동 확인용: 전투 상태를 읽기만 한다.
   Object.defineProperty(window, '__battle', { get: () => battle?.state ?? null });
+  Object.defineProperty(window, '__arcade', { get: () => run });
+  Object.defineProperty(window, '__talk', { get: () => talk && { index: talk.index } });
   Object.defineProperty(window, '__music', { get: () => music.playing });
   Object.defineProperty(window, '__stage', { get: () => battle?.stage ?? null });
   Object.defineProperty(window, '__render', { get: () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles }) });

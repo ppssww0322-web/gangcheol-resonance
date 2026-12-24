@@ -2,7 +2,7 @@
 //   node scripts/check-battle.cjs pc      키보드로 주요 행동을 해 보고 캡처
 //   node scripts/check-battle.cjs touch   폰 가로 화면에서 터치만으로 한 판 끝까지 (약 2~3분)
 //   node scripts/check-battle.cjs hash    같은 입력 3,600프레임의 결과가 node와 브라우저에서 같은지
-// 결과: docs/screenshots/stage4-*.png  (Playwright는 작업 환경에 미리 설치된 것을 쓴다)
+// 결과: docs/screenshots/stage5-*.png  (Playwright는 작업 환경에 미리 설치된 것을 쓴다)
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -32,7 +32,7 @@ async function open(browser, server, options) {
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   await page.goto(`http://localhost:${server.address().port}/`);
   await page.waitForSelector('#stage[data-ready]', { state: 'attached' });
-  return { page, errors, shot: (name) => page.screenshot({ path: path.join(out, `stage4-${name}.png`) }) };
+  return { page, errors, shot: (name) => page.screenshot({ path: path.join(out, `stage5-${name}.png`) }) };
 }
 
 const fighting = (page) => page.waitForFunction(() => window.__battle?.phase === 'fight', null, { timeout: 60000 });
@@ -60,7 +60,7 @@ async function pc(browser, server) {
   await shot('help');
   await page.click('#help .back');
   await page.click('[data-go=setup]');
-  await page.waitForFunction(() => [...document.querySelectorAll('.card img')].every((i) => i.src), null, { timeout: 30000 });
+  await page.waitForFunction(() => [...document.querySelectorAll('#setup .card[data-id] img')].every((i) => i.src), null, { timeout: 30000 });
   await page.click('[data-slot=foe]');
   await page.click('[data-id=taehwang]');
   await page.click('[data-slot=mine]');
@@ -109,7 +109,7 @@ async function pc(browser, server) {
 async function touch(browser, server) {
   const { page, errors, shot } = await open(browser, server, { viewport: { width: 844, height: 390 }, isMobile: true, hasTouch: true });
   await page.tap('[data-go=setup]');
-  await page.waitForFunction(() => [...document.querySelectorAll('.card img')].every((i) => i.src), null, { timeout: 30000 });
+  await page.waitForFunction(() => [...document.querySelectorAll('#setup .card[data-id] img')].every((i) => i.src), null, { timeout: 30000 });
   await shot('phone-setup');
   await page.tap('.go');
   await fighting(page);

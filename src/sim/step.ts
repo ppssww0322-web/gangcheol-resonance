@@ -643,7 +643,7 @@ function keepInside(s: BattleState, f: Fighter): void {
   if (speed < 1800 || f.walled) return;
   f.walled = 1;
   f.vy = 1700;
-  f.hp = Math.max(s.training ? 1 : 0, f.hp - B.WALL_DAMAGE);
+  f.hp = Math.max(s.training ? 1 : 0, f.hp - div(B.WALL_DAMAGE * 100, f.tough));
   f.comboDamage += B.WALL_DAMAGE;
   s.hitstop = Math.max(s.hitstop, 10);
   emit(s, 'wall', s.fighters.indexOf(f), f, speed, '', yaw);
@@ -886,7 +886,7 @@ function applyHit(s: BattleState, by: number, hit: Hit, src: { x: number; z: num
   if (!isHurt(v)) v.comboHits = v.comboDamage = v.comboT = v.walled = 0;
   v.comboHits++;
   const scale = Math.max(B.SCALE_MIN, 100 - Math.max(0, v.comboHits - B.SCALE_FREE) * B.SCALE_DROP);
-  const damage = div(hit.damage * scale * power, 10000);
+  const damage = div(hit.damage * scale * power, 100 * v.tough);
   v.hp = Math.max(s.training ? 1 : 0, v.hp - damage);
   v.comboDamage += damage;
   a.maxCombo = Math.max(a.maxCombo, v.comboHits);
@@ -946,7 +946,7 @@ function stepCutscene(s: BattleState, inputs: readonly number[]): void {
     cut.t++;
     for (const [at, damage] of ult.beats) {
       if (at !== cut.t) continue;
-      const real = div(damage * power, 100);
+      const real = div(damage * power, v.tough);
       v.hp = Math.max(s.training ? 1 : 0, v.hp - real);
       v.comboDamage += real;
       v.comboHits++;
