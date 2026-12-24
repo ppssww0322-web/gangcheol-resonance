@@ -3,6 +3,7 @@ import '@fontsource/black-han-sans/latin-400.css';
 import './ui/title.css';
 import './ui/game.css';
 import * as THREE from 'three';
+import { Music } from './audio/music';
 import { Sfx } from './audio/sfx';
 import { Battle, type BattleSetup } from './battle';
 import { CHARACTER_IDS } from './data/characters';
@@ -28,6 +29,7 @@ try {
 function startApp(renderer: THREE.WebGLRenderer): void {
   const settings = loadSettings();
   const sfx = new Sfx();
+  const music = new Music(() => sfx.context);
   const controls = new Controls(settings);
   const title = createTitleScene(renderer);
   const setup: BattleSetup = { mine: 'gangrim', foe: 'yuhwa', assists: ['cheolsan', 'seolrin'], level: 'easy', stage: 'random' };
@@ -35,6 +37,7 @@ function startApp(renderer: THREE.WebGLRenderer): void {
   const portraits: Record<string, string> = {};
   let painting = false;
   sfx.setVolume(settings.volume);
+  music.setVolume(settings.music);
   sfx.picks = settings.hitSounds;
   sfx.load();
   addEventListener('pointerdown', () => sfx.unlock(), true);
@@ -69,6 +72,7 @@ function startApp(renderer: THREE.WebGLRenderer): void {
     buildSettings(settings, () => {
       controls.apply(settings);
       sfx.setVolume(settings.volume);
+      music.setVolume(settings.music);
       battle?.setOptions(settings);
       resize();
     }, back, () => openSounds(() => openSettings(back)));
@@ -85,6 +89,7 @@ function startApp(renderer: THREE.WebGLRenderer): void {
 
   function endBattle(): void {
     battle?.dispose();
+    music.stop();
     battle = null;
     controls.active = false;
     controls.root.remove();
@@ -102,9 +107,12 @@ function startApp(renderer: THREE.WebGLRenderer): void {
       controls.release();
       controls.active = false;
       document.body.classList.remove('fighting');
+      music.duck(0.5);
       buildResult(state, fight, () => { endBattle(); goSetup(); });
       showOnly('result');
     }, pause);
+    music.duck(1);
+    void music.play(battle.stage);
     battle.resize(innerWidth, innerHeight);
     game.append(battle.hud.root, controls.root);
     controls.release();
@@ -117,6 +125,7 @@ function startApp(renderer: THREE.WebGLRenderer): void {
   function pause(): void {
     if (!battle || battle.paused || !controls.active) return;
     battle.paused = true;
+    music.duck(0.35);
     controls.release();
     controls.active = false;
     document.body.classList.remove('fighting');
@@ -125,6 +134,7 @@ function startApp(renderer: THREE.WebGLRenderer): void {
     buildPause({
       resume: () => {
         battle!.paused = false;
+        music.duck(1);
         controls.active = true;
         document.body.classList.add('fighting');
         (document.activeElement as HTMLElement | null)?.blur();
@@ -138,7 +148,10 @@ function startApp(renderer: THREE.WebGLRenderer): void {
   }
 
   addEventListener('keydown', (e) => { if (e.code === 'Escape' && battle && !battle.paused) pause(); });
-  document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
+  document.addEventListener('visibilitychange', () => {
+    // 다른 탭으로 가면 전투도 음악도 멈춘다.
+    if (document.hidden) { pause(); void sfx.context?.suspend(); } else void sfx.context?.resume();
+  });
   addEventListener('resize', resize);
   document.querySelector<HTMLElement>('[data-go=setup]')!.onclick = goSetup;
   document.querySelector<HTMLElement>('[data-go=help]')!.onclick = () => openHelp(goTitle);
@@ -157,6 +170,7 @@ function startApp(renderer: THREE.WebGLRenderer): void {
   });
   // 개발·자동 확인용: 전투 상태를 읽기만 한다.
   Object.defineProperty(window, '__battle', { get: () => battle?.state ?? null });
+  Object.defineProperty(window, '__music', { get: () => music.playing });
   Object.defineProperty(window, '__stage', { get: () => battle?.stage ?? null });
   Object.defineProperty(window, '__render', { get: () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles }) });
 }

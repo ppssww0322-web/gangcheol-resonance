@@ -8,6 +8,8 @@ export type Action = MoveKey | Exclude<ButtonName, 'skip'>;
 export interface Settings {
   keys: Record<Action, string>;
   volume: number;
+  /** 배경 음악 음량(%). */
+  music: number;
   /** 효과음 계열마다 고른 후보 번호(0부터). */
   hitSounds: SoundPicks;
   quality: Quality;
@@ -30,6 +32,7 @@ export const DEFAULT_SETTINGS: Settings = {
     skill1: 'KeyQ', skill2: 'KeyE', ult: 'KeyR', awaken: 'KeyF', assist1: 'KeyG', assist2: 'KeyH',
   },
   volume: 70,
+  music: 50,
   hitSounds: { ...DEFAULT_PICKS },
   quality: 'mid',
   calm: false,

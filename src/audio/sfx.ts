@@ -37,6 +37,7 @@ export class Sfx {
   /** 녹음을 모두 읽었을 때 끝난다. */
   ready: Promise<unknown> = Promise.resolve();
   picks: SoundPicks = DEFAULT_PICKS;
+  get context(): AudioContext | null { return this.ctx; }
 
   /** 첫 클릭 전에 녹음 파일을 미리 받아 둔다. 못 받은 파일은 그 겹만 빠진다. */
   load(): void {

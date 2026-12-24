@@ -174,7 +174,8 @@ export function buildSettings(settings: Settings, change: () => void, back: () =
     <div class="scroll columns">
       <div>
         <h3>소리와 화면</h3>
-        ${slider('volume', '음량', 0, 100, settings.volume, '%')}
+        ${slider('volume', '효과음', 0, 100, settings.volume, '%')}
+        ${slider('music', '배경 음악', 0, 100, settings.music, '%')}
         <button class="line sounds">때리는 소리 고르기</button>
         <div class="choice"><span>화질</span>${(['low', 'mid', 'high'] as const).map((q, i) => `<button data-quality="${q}" aria-pressed="${settings.quality === q}">${'하중상'[i]}</button>`).join('')}</div>
         <label class="check"><input type="checkbox" id="calm" ${settings.calm ? 'checked' : ''} /><span>번쩍임과 흔들림 줄이기</span></label>
@@ -202,6 +203,7 @@ export function buildSettings(settings: Settings, change: () => void, back: () =
     };
   };
   bind('volume', '%', (v) => { settings.volume = v; });
+  bind('music', '%', (v) => { settings.music = v; });
   bind('stick', '%', (v) => { settings.touch.stick = v; });
   bind('size', '%', (v) => { settings.touch.size = v; });
   bind('opacity', '%', (v) => { settings.touch.opacity = v; });
