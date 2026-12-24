@@ -9,7 +9,7 @@ export interface Settings {
   keys: Record<Action, string>;
   volume: number;
   /** 효과음 계열마다 고른 후보 번호(0부터). */
-  sounds: SoundPicks;
+  hitSounds: SoundPicks;
   quality: Quality;
   /** 번쩍임과 흔들림 줄이기. */
   calm: boolean;
@@ -30,7 +30,7 @@ export const DEFAULT_SETTINGS: Settings = {
     skill1: 'KeyQ', skill2: 'KeyE', ult: 'KeyR', awaken: 'KeyF', assist1: 'KeyG', assist2: 'KeyH',
   },
   volume: 70,
-  sounds: { ...DEFAULT_PICKS },
+  hitSounds: { ...DEFAULT_PICKS },
   quality: 'mid',
   calm: false,
   touch: { stick: 100, size: 100, opacity: 80, x: 0, y: 0 },
@@ -43,7 +43,7 @@ export function loadSettings(): Settings {
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) base.calm = true;
   try {
     const saved = JSON.parse(localStorage.getItem(STORE) ?? '{}') as Partial<Settings>;
-    return { ...base, ...saved, keys: { ...base.keys, ...saved.keys }, sounds: { ...base.sounds, ...saved.sounds }, touch: { ...base.touch, ...saved.touch } };
+    return { ...base, ...saved, keys: { ...base.keys, ...saved.keys }, hitSounds: { ...base.hitSounds, ...saved.hitSounds }, touch: { ...base.touch, ...saved.touch } };
   } catch {
     return base;
   }

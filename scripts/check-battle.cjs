@@ -52,7 +52,7 @@ async function pc(browser, server) {
   await page.click('#settings .back');
   await page.click('[data-go=sounds]');
   await page.click('[data-family=kick][data-pick="1"]');
-  check(await state(page, () => JSON.parse(localStorage.getItem('gangcheol.settings.v1')).sounds.kick === 1), '소리 고르기: 저장');
+  check(await state(page, () => JSON.parse(localStorage.getItem('gangcheol.settings.v1')).hitSounds.kick === 1), '소리 고르기: 저장');
   await page.click('#sounds .mix');
   await shot('sounds');
   await page.click('#sounds .back');

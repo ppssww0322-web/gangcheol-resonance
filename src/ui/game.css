@@ -189,7 +189,7 @@ kbd { display: inline-block; min-width: 28px; padding: 3px 8px; margin-right: 4p
 /* 소리 고르기 */
 #sounds .mix { margin-left: auto; padding: 0 18px; min-height: 44px; }
 #sounds .scroll { display: grid; gap: 10px; align-content: start; }
-.sound { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; border: 0; padding: 0; margin: 0; }
+.sound { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; border: 0; padding: 0; margin: 0; }
 .sound legend { font: 400 18px/1.4 var(--display); padding: 0 0 4px; }
 .sound legend small { font: 400 13px/1.4 inherit; font-family: inherit; opacity: 0.72; margin-left: 10px; }
 .sound button { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 6px 12px; background: rgb(21 25 28 / 10%); text-align: left; word-break: keep-all; }

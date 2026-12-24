@@ -1,11 +1,28 @@
 import type { BattleEvent } from '../sim/state';
-import { type Family, type Layer, SOUNDS } from './sounds';
+import { type Clip, type Family, scatter, SOUND_FILES, SOUNDS } from './sounds';
+
+/** 기운·충전·버튼처럼 녹음이 없는 소리를 합성하는 재료 한 겹. */
+interface Layer {
+  readonly kind: 'noise' | OscillatorType;
+  /** 시작 높이 → 끝 높이(Hz), 길이(초), 크기. */
+  readonly from: number;
+  readonly to: number;
+  readonly time: number;
+  readonly gain: number;
+  /** 늦게 시작 / 커지는 시간(초). */
+  readonly at?: number;
+  readonly attack?: number;
+  readonly filter?: BiquadFilterType;
+  readonly q?: number;
+  readonly drive?: number;
+  readonly wet?: number;
+}
 
 /** 상우님이 들어보기 화면에서 고른 후보 번호(0부터). */
 export type SoundPicks = Readonly<Record<Family, number>>;
 export const DEFAULT_PICKS: SoundPicks = { punch: 0, kick: 0, blast: 0, smash: 0, thud: 0 };
 
-/** 효과음을 파일 없이 즉석에서 합성한다. 소리의 재료와 후보는 sounds.ts에 있다. */
+/** 타격음은 녹음(sounds.ts)을 겹쳐 내고, 기운과 버튼 소리는 즉석에서 합성한다. */
 export class Sfx {
   private ctx: AudioContext | null = null;
   private out!: GainNode;
@@ -14,8 +31,17 @@ export class Sfx {
   private room!: GainNode;
   private volume = 0.7;
   private hum: { gain: GainNode; osc: OscillatorNode; low: OscillatorNode } | null = null;
-  private readonly last = new Map<Family, number>();
+  private readonly last = new Map<string, number>();
+  private readonly files = new Map<string, Promise<ArrayBuffer | null>>();
+  private readonly clips = new Map<string, { buffer: AudioBuffer; start: number }>();
+  /** 녹음을 모두 읽었을 때 끝난다. */
+  ready: Promise<unknown> = Promise.resolve();
   picks: SoundPicks = DEFAULT_PICKS;
+
+  /** 첫 클릭 전에 녹음 파일을 미리 받아 둔다. 못 받은 파일은 그 겹만 빠진다. */
+  load(): void {
+    for (const f of SOUND_FILES) if (!this.files.has(f)) this.files.set(f, fetch(`sounds/${f}.mp3`).then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null));
+  }
 
   /** 브라우저 규칙상 첫 클릭·터치 뒤에 불러야 소리가 난다. */
   unlock(): void {
@@ -59,11 +85,67 @@ export class Sfx {
     this.room = c.createGain();
     this.room.gain.value = 0.32;
     this.room.connect(echo).connect(squeeze);
+    this.load();
+    this.ready = Promise.all([...this.files].map(async ([name, file]) => {
+      const bytes = await file;
+      if (!bytes) return;
+      const buffer = await c.decodeAudioData(bytes).catch(() => null);
+      if (!buffer) return;
+      // 앞쪽 빈 부분을 건너뛰어 때리는 순간과 소리가 어긋나지 않게 한다.
+      const d = buffer.getChannelData(0);
+      let i = 0;
+      while (i < d.length && Math.abs(d[i]!) < 0.05) i++;
+      this.clips.set(name, { buffer, start: i < d.length ? Math.max(0, i / buffer.sampleRate - 0.001) : 0 });
+    }));
   }
 
   setVolume(percent: number): void {
     this.volume = (percent / 100) ** 1.5;
     if (this.ctx) this.out.gain.value = this.volume;
+  }
+
+  /** 녹음 한 겹을 낸다. */
+  private clip(l: Clip, gain: number, pitch = 1, delay = 0): void {
+    const clip = this.clips.get(l.file);
+    if (!this.ctx || !clip) return;
+    const c = this.ctx;
+    const t = c.currentTime + delay + (l.at ?? 0);
+    const s = c.createBufferSource();
+    s.buffer = clip.buffer;
+    s.playbackRate.value = (l.rate ?? 1) * pitch;
+    let head: AudioNode = s;
+    if (l.high) {
+      const f = c.createBiquadFilter();
+      f.type = 'highpass';
+      f.frequency.value = l.high;
+      head = head.connect(f);
+    }
+    if (l.drive) {
+      const shaper = c.createWaveShaper();
+      shaper.curve = curve(l.drive);
+      head = head.connect(shaper);
+    }
+    const g = c.createGain();
+    g.gain.setValueAtTime(l.gain * gain, t);
+    if (l.time) {
+      g.gain.setValueAtTime(l.gain * gain, t + l.time * 0.6);
+      g.gain.linearRampToValueAtTime(0, t + l.time);
+    }
+    head.connect(g).connect(this.bus);
+    if (l.wet) {
+      const w = c.createGain();
+      w.gain.value = l.wet;
+      g.connect(w).connect(this.room);
+    }
+    s.start(t, clip.start);
+    if (l.time) s.stop(t + l.time + 0.01);
+  }
+
+  /** 이름이 같은 녹음 여러 벌을 번갈아 낸다. */
+  private turn(name: string, count: number, gain: number, more: Partial<Clip> = {}): void {
+    const n = ((this.last.get(name) ?? -1) + 1) % count;
+    this.last.set(name, n);
+    this.clip({ file: `${name}${n}`, gain, ...more }, 1, 0.95 + Math.random() * 0.1);
   }
 
   /** 소리 재료 한 겹을 낸다. pitch는 높낮이 배율. */
@@ -75,7 +157,6 @@ export class Sfx {
     g.gain.setValueAtTime(0.0001, t);
     g.gain.exponentialRampToValueAtTime(level, t + (l.attack ?? 0.001));
     const end = t + l.time;
-    if (l.hold) g.gain.setValueAtTime(level, t + (l.attack ?? 0.001) + l.hold);
     // 몸통이 들리도록 4분의 3 지점까지는 천천히, 끝은 빠르게 줄인다.
     g.gain.exponentialRampToValueAtTime(level * 0.09, end - l.time * 0.25);
     g.gain.linearRampToValueAtTime(0, end);
@@ -98,7 +179,7 @@ export class Sfx {
       const o = c.createOscillator();
       o.type = l.kind;
       o.frequency.setValueAtTime(l.from * pitch, t);
-      o.frequency.exponentialRampToValueAtTime(Math.max(24, l.to * pitch), t + (l.drop ?? l.time));
+      o.frequency.exponentialRampToValueAtTime(Math.max(24, l.to * pitch), t + l.time);
       source = o;
       head = o;
       o.start(t);
@@ -127,7 +208,7 @@ export class Sfx {
     const n = variant >= 0 ? variant : ((this.last.get(family) ?? -1) + 1) % set.variants.length;
     this.last.set(family, n);
     const pitch = (0.96 + Math.random() * 0.08) * (1.06 - power * 0.06);
-    for (const l of set.variants[n % set.variants.length]!) this.layer(l, (0.55 + power * 0.45) * SOUNDS[family].level, pitch, delay);
+    for (const l of set.variants[n % set.variants.length]!) this.clip(l, (0.45 + power * 0.55) * set.level, pitch, delay);
   }
 
   private one(kind: Layer['kind'], from: number, to: number, time: number, gain: number, more: Partial<Layer> = {}): void {
@@ -187,25 +268,23 @@ export class Sfx {
     switch (e.k) {
       case 'hit': this.hit(e); break;
       case 'guard':
-        this.one('triangle', 1450, 1320, 0.16, 0.24, { wet: 0.4 });
-        this.one('sine', 2230, 2100, 0.11, 0.14);
-        this.one('noise', 3400, 1500, 0.05, 0.55, { q: 1.2 });
-        this.one('triangle', 260, 120, 0.07, 0.4, { drive: 3 });
+        this.turn('metal-mid', 5, 1, { rate: 1.15, wet: 0.4 });
+        this.turn('plate-light', 5, 1.1);
         break;
       case 'break': this.strike('smash', 1); this.strike('blast', 0.7); break;
       case 'wall': this.strike('thud', 1); this.strike('smash', 0.6, undefined, 0.03); break;
-      case 'land': if (e.n) this.strike('thud', e.n === 2 ? 0.9 : 0.5); else this.one('noise', 700, 200, 0.06, 0.35, { filter: 'lowpass' }); break;
+      case 'land': if (e.n) this.strike('thud', e.n === 2 ? 0.9 : 0.5); else this.turn('step', 5, 0.45); break;
       case 'dash':
         if (e.n) {
           // 방향 대시: 짧게 바람을 가르는 소리. 탈출은 더 크고 높다
           const up = e.id === 'escape' ? 1.5 : 1;
-          this.one('noise', 1300 * up, 4200 * up, 0.13, 0.5, { q: 1.1, attack: 0.02 });
-          this.one('noise', 420, 160, 0.06, 0.5, { filter: 'lowpass' });
+          this.turn('cloth', 4, 0.9 * up, { rate: 1.7 * up, time: 0.22 });
+          this.turn('step', 5, 0.5);
           if (up > 1) this.one('triangle', 500, 1500, 0.16, 0.2, { wet: 0.5 });
         } else {
           this.one('noise', 500, 5200, 0.26, 0.6, { q: 1.2, attack: 0.03 });
           this.one('sawtooth', 110, 420, 0.2, 0.12, { attack: 0.02 });
-          this.one('noise', 900, 120, 0.12, 0.5, { filter: 'lowpass' });
+          this.turn('mining', 5, 0.6, { rate: 1.5, drive: 2, time: 0.2 });
         }
         break;
       case 'clash': this.strike('blast', 0.8); this.strike('smash', 0.9); break;
@@ -215,13 +294,15 @@ export class Sfx {
         const big = Math.min(1.2, e.n / 20);
         this.strike('thud', 0.6 + big * 0.5);
         if (e.n >= 15) this.strike('blast', big * 0.5, undefined, 0.02);
-        for (let i = 0; i < 5 + e.n / 4; i++) this.one('noise', 700 + Math.random() * 1800, 300, 0.05 + Math.random() * 0.06, 0.5 + Math.random() * 0.8, { at: 0.06 + Math.random() * 0.5 * big, q: 1.4, wet: 0.3 });
+        for (const l of [...scatter('mining', 3, 0.35 * big, 0.6, e.n % 5, { drive: 3, rate: 1.7 }), ...scatter('plank', 5, 0.5 * big, 0.6, e.n % 4), ...scatter('generic', 7, 0.7 * big, 0.55, e.n % 3)]) this.clip(l, 1);
         break;
       }
-      case 'jump': this.one('noise', 600, 2000, 0.12, 0.3, { attack: 0.015 }); break;
+      case 'jump': this.turn('cloth', 4, 0.5, { rate: 1.5, time: 0.2 }); break;
       case 'swing': {
         const foot = e.id.startsWith('y_');
-        this.one('noise', foot ? 1700 : 1000, foot ? 700 : 420, foot ? 0.13 : 0.1, 0.24, { q: 1.4, attack: 0.03 });
+        // 휘두르는 소리: 발은 날카롭게, 주먹은 옷자락처럼 낮게
+        if (foot) this.turn('slice', 2, 0.3, { rate: 1.6, time: 0.16 });
+        this.turn('cloth', 4, foot ? 0.5 : 0.7, { rate: 1.8, time: 0.18 });
         break;
       }
       case 'shot':

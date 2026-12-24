@@ -34,7 +34,8 @@ function startApp(renderer: THREE.WebGLRenderer): void {
   let battle: Battle | null = null;
   let portraits: Record<string, string> | null = null;
   sfx.setVolume(settings.volume);
-  sfx.picks = settings.sounds;
+  sfx.picks = settings.hitSounds;
+  sfx.load();
   addEventListener('pointerdown', () => sfx.unlock(), true);
   addEventListener('keydown', () => sfx.unlock(), true);
   document.addEventListener('click', (e) => { if ((e.target as Element).closest('button:not([data-pick], .mix)')) sfx.ui((e.target as Element).closest('.ink') !== null); });

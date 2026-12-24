@@ -81,16 +81,16 @@ export function buildSounds(settings: Settings, sfx: Sfx, back: () => void): voi
   const root = $('#sounds');
   const row = (f: Family) => `
     <fieldset class="sound"><legend>${SOUNDS[f].label}<small>${SOUNDS[f].when}</small></legend>${SOUNDS[f].picks.map((p, i) => `
-      <button data-family="${f}" data-pick="${i}" aria-pressed="${settings.sounds[f] === i}"><b>${i + 1}</b><span>${p.name}</span></button>`).join('')}</fieldset>`;
+      <button data-family="${f}" data-pick="${i}" aria-pressed="${settings.hitSounds[f] === i}"><b>${i + 1}</b><span>${p.name}</span></button>`).join('')}</fieldset>`;
   root.innerHTML = `
     <header><button class="line back">뒤로</button><h2>소리 고르기</h2><button class="ink mix">섞어 듣기</button></header>
-    <p class="note">누르면 네 번 이어서 들려주고, 고른 소리가 게임에 바로 쓰여요</p>
+    <p class="note">누르면 네 번 이어서 들려주고, 고른 소리가 게임에 바로 쓰여요. 소리: Kenney의 무료 녹음(CC0)</p>
     <div class="scroll">${FAMILIES.map(row).join('')}</div>`;
   for (const b of root.querySelectorAll<HTMLElement>('[data-pick]')) {
     b.onclick = () => {
       const family = b.dataset['family'] as Family;
-      settings.sounds = { ...settings.sounds, [family]: Number(b.dataset['pick']) };
-      sfx.picks = settings.sounds;
+      settings.hitSounds = { ...settings.hitSounds, [family]: Number(b.dataset['pick']) };
+      sfx.picks = settings.hitSounds;
       saveSettings(settings);
       for (const o of root.querySelectorAll(`[data-family="${family}"]`)) o.setAttribute('aria-pressed', String(o === b));
       const gap = family === 'punch' || family === 'kick' ? 0.2 : 0.6;
