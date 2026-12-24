@@ -49,13 +49,13 @@ async function pc(browser, server) {
   check(await state(page, () => JSON.parse(localStorage.getItem('gangcheol.settings.v1')).keys.melee === 'KeyM'), '키 변경: 저장');
   await page.click('.reset');
   await shot('settings');
-  await page.click('#settings .back');
-  await page.click('[data-go=sounds]');
+  await page.click('#settings .sounds');
   await page.click('[data-family=kick][data-pick="1"]');
   check(await state(page, () => JSON.parse(localStorage.getItem('gangcheol.settings.v1')).hitSounds.kick === 1), '소리 고르기: 저장');
   await page.click('#sounds .mix');
   await shot('sounds');
   await page.click('#sounds .back');
+  await page.click('#settings .back');
   await page.click('[data-go=help]');
   await shot('help');
   await page.click('#help .back');
