@@ -5,7 +5,7 @@
 SPEC.md는 사용자가 준 원문이므로 고치지 않는다. 바뀐 결정은 PROGRESS.md에 적는다.
 
 ## 현재 단계
-- 0단계 완료. 1단계도 사용자 평가 통과(타격감 5, 속도 4, 조작감 5). 녹음 소리 후보를 고르는 중이고, 사용자가 "다음"이라고 하면 2단계.
+- 0·1단계 완료. 2단계(강림·유화 완성 + 뷰어)를 만들었고 사용자의 디자인 승인을 기다리는 중. 승인하면 3단계.
 - 한 단계가 끝나면 테스트 → 커밋 → 푸시 → PROGRESS.md 갱신 → 15줄 이내 보고 → 멈춤. 사용자가 "다음"이라고 해야 이어간다.
 - 1단계(재미)와 2단계(디자인)는 사용자 승인 없이 넘어가지 않는다.
 
@@ -13,13 +13,14 @@ SPEC.md는 사용자가 준 원문이므로 고치지 않는다. 바뀐 결정�
 | 위치 | 내용 |
 |---|---|
 | `src/sim/` | 전투 계산. 화면·시간·네트워크를 모른다. `step.ts` 규칙, `state.ts` 상태, `cpu.ts` 상대 |
-| `src/render/` | Three.js 3D 그리기. `fighterModel.ts` 기체, `poses.ts`+`animator.ts` 동작, `battleView.ts` 카메라·이펙트, `ground.ts` 땅 깨기 바위판, `arena.ts` 임시 경기장 |
+| `src/render/` | Three.js 3D 그리기. `mech/` 부품 함수(`kit.ts`)·조립기(`builder.ts`)·기체 설계도(기체마다 파일 하나), `fighterModel.ts` 설계도를 뼈대 달린 모델로 합치기, `externalModel.ts` 외부 glTF 불러오기, `poses.ts`+`animator.ts` 동작, `battleView.ts` 카메라·이펙트, `ground.ts` 땅 깨기 바위판, `arena.ts` 임시 경기장 |
 | `src/battle.ts` | 한 판 진행(초당 60번 계산 + 화면 그리기 연결) |
 | `src/audio/` | 타격음은 `public/sounds/`의 무료 녹음(CC0)을 겹쳐 내고(`sounds.ts` 후보), 기운·버튼 소리는 합성(`sfx.ts`) |
 | `src/ui/` | HTML/CSS 화면. `controls.ts` 키보드·터치·게임패드, `hud.ts` 체력 표시, `screens.ts` 메뉴, `settings.ts` 설정 저장 |
 | `src/data/` | 캐릭터·스테이지·대사·밸런스 수치. `battle.ts` 공통 규칙, `moves.ts` 기술, `cpu.ts` 난이도. 한국어 주석 필수 |
 | `tests/` | vitest 자동 테스트 |
 | `scripts/` | Playwright 화면 확인 |
+| `viewer/`, `src/viewer/` | 모델 뷰어(`/viewer/`): 동작·2P 색·각성·실루엣·전투 크기. 확인은 `node scripts/check-viewer.cjs` |
 | `docs/screenshots/` | 단계별 확인 캡처 |
 | `.github/workflows/deploy.yml` | main 푸시 → 테스트 → 빌드 → GitHub Pages |
 
