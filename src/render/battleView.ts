@@ -829,7 +829,7 @@ export class BattleView {
 
 /** 체력바 옆 초상화. 실제 모델의 머리를 한 번 찍어 그림으로 쓴다. */
 export function renderPortrait(renderer: THREE.WebGLRenderer, char: string, alternate: boolean): string {
-  const size = 192;
+  const size = 384;
   const model = createFighterModel(char, alternate);
   const scene = new THREE.Scene();
   scene.add(model.root, new THREE.HemisphereLight(0xdfeaf0, 0x6d7674, 1.5));
