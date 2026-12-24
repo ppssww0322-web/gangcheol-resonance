@@ -194,6 +194,12 @@ export class Stage {
     this.show(m, 0);
     return m;
   }
+  /** 흐르는 빛으로 된 공. 충격파 거품에 쓴다. */
+  bubble(color: THREE.ColorRepresentation = this.color, solid = 0.2): THREE.Mesh {
+    const m = this.stream(1, 1, 1, color, solid);
+    m.geometry = this.own(new THREE.SphereGeometry(1, 36, 20));
+    return m;
+  }
   blast(color: THREE.ColorRepresentation = this.color): THREE.Mesh {
     const m = new THREE.Mesh(this.own(new THREE.IcosahedronGeometry(1, this.low ? 3 : 5)), this.own(blastMaterial(color)));
     m.visible = false;

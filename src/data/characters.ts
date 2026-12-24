@@ -106,7 +106,7 @@ export const CHARACTERS: Readonly<Record<string, Character>> = {
     id: 'taehwang', name: '태황', type: '중력', about: '모두를 하나로 만들려는 제전의 주최자', runSpeed: 1190, walkSpeed: 500,
     ...makeRoutes('t'), skillNames: ['중력 붕괴', '부서진 고리'], skillUse: ['any', 'far'],
     skillTips: ['상대를 빨아들여 터뜨린다', '고리 조각이 에워쌌다가 조여든다'],
-    ultimate: finale('하나로 돌아가라', 4, 470, 5400),
+    ultimate: finale('하나로 돌아가라', 12, 157, 5400),
   },
 };
 

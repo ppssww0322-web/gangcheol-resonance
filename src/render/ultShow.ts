@@ -17,6 +17,19 @@ export interface Show {
 /** 마지막 한 방이 닿는 프레임. characters.ts의 마지막 피해 시점과 같다. */
 export const HIT = 320;
 const beatsOf = (list: readonly (readonly [number, number])[]) => list.slice(0, -1).map((b) => b[0]);
+/** 허공에 흩뿌린 별. */
+function mergeStars(n: number): THREE.BufferGeometry {
+  const one = new THREE.OctahedronGeometry(1, 0).getAttribute('position');
+  const list: number[] = [];
+  for (let i = 0; i < n; i++) {
+    const y = rand(-1, 1);
+    const a = rand(0, TAU);
+    const r = Math.sqrt(1 - y * y);
+    const s = rand(0.008, 0.035);
+    for (let j = 0; j < one.count; j++) list.push(Math.cos(a) * r * 7.9 + one.getX(j) * s, y * 7.9 + one.getY(j) * s * 1.8, Math.sin(a) * r * 7.9 + one.getZ(j) * s);
+  }
+  return new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(list, 3));
+}
 type Make = (k: Stage, beats: readonly number[]) => Show;
 const each = (n: number) => Array.from({ length: n }, (_, i) => i);
 /** 나타났다가 사라지는 정도. */
@@ -542,71 +555,155 @@ const SHOWS: Readonly<Record<string, Make>> = {
       },
     };
   },
-  /** 하나로 돌아가라: 모든 것을 삼키는 검은 별이 한 점으로 줄었다가 새 별처럼 터진다. */
+  /** 하나로 돌아가라: 공명기 열둘의 빛이 허공에서 상대를 꿰뚫고, 하늘을 덮는 검은 별로 합쳐졌다가 새 별처럼 터진다. */
   taehwang(k, beats) {
-    const hole = k.basic(new THREE.IcosahedronGeometry(1, 4), INK);
-    const halo = k.spirit(new THREE.TorusGeometry(1.35, 0.07, 5, 48), 0xffc23a, 0xfff2c0);
-    const disk = k.stream(1.2, 2.5, 0.02, 0xffb52e, 0.4);
-    const pieces = each(7).map((i) => ({ m: k.spirit(G.ringPiece(), 0x1a1206, 0xffc23a), i }));
-    const rocks = each(16).map(() => ({ m: k.spirit(new THREE.DodecahedronGeometry(1, 0), 0x2a2622, 0xffc23a), a: rand(0, TAU), d: rand(1.8, 5.5), s: rand(0.12, 0.42), y: rand(0.8, 3) }));
-    const nova = k.blast(0xffc23a);
-    const second = k.blast(0xff4a26);
-    const wall = k.stream(3, 3.4, 3.2, 0xffd876, 0.4);
-    const top: V3 = [0, 5.2, FOE];
-    const slam = (t: number) => { for (const [i, b] of beats.entries()) { const s = i ? beats[i - 1]! + 3 : 150; if (t >= s && t <= b) { const u = span(t, s, b); return Math.sin(Math.min(1, u * 1.25) * Math.PI * 0.62) * 1.9 * (1 - into(span(u, 0.72, 1))); } } return t > 252 && t < HIT ? out(span(t, 256, 300)) * 2.3 : 0; };
+    const GOLD = 0xffc23a;
+    const LIGHTS = [0x2fe0d0, 0xff6a2a, 0xff4a14, 0x9fe8ff, 0xff3a90, 0xffb02e, 0xffe84a, 0x5cff7a, 0xff9fd0, 0xff4a5a, 0x4fd8ff, GOLD];
+    /** 허공 장면이 벌어지는 높이. 이 둘레를 검은 공이 감싸 세상을 가린다. */
+    const SKY = 8;
+    const heart: V3 = [0, SKY + 1.15, FOE];
+    const empty = k.basic(new THREE.IcosahedronGeometry(8.6, 3), 0x05020a);
+    const stars = k.basic(mergeStars(k.low ? 90 : 220), PAPER);
+    const galaxy = k.stream(1.4, 6.4, 0.02, 0xc8402a, 0.35);
+    const orbs = LIGHTS.map((color, i) => {
+      const a = (i / 12) * TAU;
+      // 허공에서 상대를 꿰는 방향. 고르게 흩어지도록 황금각을 쓴다.
+      const h = 1 - ((i + 0.5) / 12) * 2;
+      const b = i * 2.4;
+      const from = new THREE.Vector3(Math.cos(b) * Math.sqrt(1 - h * h), h * 0.8, Math.sin(b) * Math.sqrt(1 - h * h)).normalize();
+      const trail = k.spirit(G.slash(), PAPER, color);
+      trail.quaternion.setFromUnitVectors(new THREE.Vector3(1, 0, 0), from);
+      const ray = k.stream(0.05, 0.75, 17, color, 0.25);
+      ray.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(Math.cos(a), 0.22 + (i % 3) * 0.42, Math.sin(a)).normalize());
+      return { color, a, from, trail, ray, m: k.basic(new THREE.IcosahedronGeometry(1, 1), new THREE.Color(PAPER).lerp(new THREE.Color(color), 0.35)) };
+    });
+    const pieces = each(7).map(() => k.spirit(G.ringPiece(), 0x1a1206, GOLD));
+    const hole = k.basic(new THREE.IcosahedronGeometry(1, 5), 0x030104);
+    const halo = k.spirit(new THREE.TorusGeometry(1.06, 0.035, 5, 72), GOLD, 0xfff2c0);
+    const disk = k.stream(1.12, 2.7, 0.02, 0xffa42e, 0.35);
+    const rocks = each(k.low ? 14 : 30).map((i) => ({ m: k.spirit(new THREE.DodecahedronGeometry(1, 0), 0x2a2622, GOLD), a: i * 2.4, d: rand(2.6, 9), s: rand(0.14, 0.6), y: rand(0.8, 3.4) }));
+    const pillar = k.stream(1.7, 3.4, 30, GOLD, 0.6);
+    const core = k.stream(0.8, 1.5, 30, 0xffffff, 1);
+    const shells = [k.bubble(0xffa83a, 0.12), k.bubble(0xff5a2a, 0.15)];
+    const wall = k.stream(3, 3.3, 3.4, 0xffd876, 0.4);
+    const boom = k.blast(GOLD);
+    const p = new THREE.Vector3();
     return {
       sky: 0x3c0c04,
-      lift: (t, who) => (who === 1 ? slam(t) : t > 252 && t < HIT ? out(span(t, 256, 300)) * 0.5 : 0),
+      lift: (t, who) => {
+        if (t >= 150 && t < 252) return SKY + Math.sin(t * 0.06 + who * 2) * 0.08;
+        return who === 1 && t >= 252 && t < HIT ? 1.2 + into(span(t, 256, 304)) * 6 : 0;
+      },
       shots: [
-        [64, [1.9, 0.4, 4.6], [-1.1, 0.5, 5.4], [0, 1.9, 0], [0, 2.7, 0], 56, false],
-        [150, [4.4, 1.2, 2.8], [4.8, 1.5, 2], [0, 1.8, 0.8], [0, 1.8, 0.8], 56, true],
-        [204, [-4.2, 0.6, 3.6], [-4.6, 0.9, 2.6], [0, 1.9, 0.8], [0, 1.9, 0.8], 56, true],
-        [252, [1.4, 0.35, 6.6], [0.5, 0.35, 7.6], [0, 2.8, 0.8], [0, 4.2, 0.9], 66, true],
-        [312, [8.4, 3, 6.4], [11, 5, 8.4], [0, 3, FOE], [0, 2.8, FOE], 60, true],
+        [64, [0.9, 0.35, 2.9], [-0.5, 0.45, 6.6], [0, 1.9, 0], [0, 2.5, 0], 58, false],
+        [150, [3.6, SKY + 1.7, 3.4], [4.2, SKY + 0.6, 0.6], [0, SKY + 1.1, 0.8], [0, SKY + 1.1, 0.8], 58, true],
+        [196, [-2.4, SKY + 0.1, 4.2], [-3.9, SKY + 2.7, 2.6], [0, SKY + 1.1, 0.9], [0, SKY + 1.1, 0.9], 58, true],
+        [252, [2.2, 0.35, 9.6], [0.9, 0.35, 11.6], [0, 3.4, 0], [0, 5.4, 0], 72, true],
+        [304, [0, SKY + 1.15, 7.2], [0, SKY + 1.15, 5.6], heart, heart, 50, false],
+        [HIT - 1, [8.4, 2.2, 8.2], [11.4, 5, 10.4], [0, 3.2, FOE], [0, 3.6, FOE], 62, true],
+        [364, [1.7, 0.4, 4.9], [1.2, 0.5, 5.6], [0, 1.7, 0], [0, 1.9, 0], 52, true],
       ],
       update(t) {
-        // 손 위의 작은 구슬 → 하늘의 검은 별 → 한 점
-        const early = t < 252;
-        const grow = early ? out(span(t, 76, 140)) * 0.42 : (0.42 + out(span(t, 252, 300)) * 1.75) * (1 - into(span(t, 304, HIT - 2)) * 0.97);
-        const [x, y, z] = early ? [0, 3.1, 0.2] : top;
-        hole.visible = t >= 76 && t < HIT - 1;
-        hole.position.set(x, y, z);
+        const inSky = (t >= 150 && t < 252) || (t >= 304 && t < HIT - 1);
+        empty.visible = stars.visible = inSky;
+        empty.position.set(0, SKY + 1.15, 0.9);
+        stars.position.copy(empty.position);
+        stars.rotation.y = t * 0.004;
+        stars.visible = t >= 150 && t < 252;
+        galaxy.position.set(0, SKY - 1.9, 0.9);
+        galaxy.rotation.set(0.24, t * 0.03, 0.1);
+        k.show(galaxy, t >= 150 && t < 252 ? 0.75 : 0);
+
+        // 열두 빛: 등 뒤에 둘러섰다가, 허공에서 하나씩 상대를 꿰뚫고, 한 점으로 모인다.
+        orbs.forEach(({ m, a, from, trail, ray, color }, i) => {
+          const at = beats[i]!;
+          const born = pop(span(t, 72 + i * 4, 84 + i * 4));
+          m.visible = (t < 150 && born > 0.02) || (t >= 150 && t < 252);
+          let size = 0.17 * born;
+          if (t < 150) p.set(Math.cos(a + t * 0.02) * 2.75, 2.2 + Math.sin(a + t * 0.02) * 2.75, -0.9);
+          else {
+            const through = span(t, at - 6, at + 5);
+            const gone = into(span(t, 238, 251));
+            p.copy(from).multiplyScalar((through < 1 ? 2.8 * (1 - 2 * through) : -2.8 + Math.sin(t * 0.1 + i) * 0.1) * (1 - gone));
+            p.x += heart[0]; p.y += heart[1]; p.z += heart[2];
+            size = 0.1;
+            if (through > 0 && through < 1) for (const n of each(2)) k.streak(p.x + rand(-0.1, 0.1), p.y + rand(-0.1, 0.1), p.z, from.x * 5, from.y * 5, from.z * 5, 0.05, 14, 0.2, n ? PAPER : color);
+          }
+          m.position.copy(p);
+          m.scale.setScalar(Math.max(0.01, size));
+          if (m.visible) k.glow(p.x, p.y, p.z, t < 150 ? 0.75 * born : 0.65, 0.07, color);
+          if (t === 74 + i * 4) k.ring(p.x, p.y, p.z, 1.5, false, 0.3, color);
+          trail.position.set(...heart);
+          trail.scale.set(3.9 * out(span(t, at - 4, at + 2)), 1.5 - 0.9 * span(t, at + 2, at + 16), 1.5 - 0.9 * span(t, at + 2, at + 16));
+          k.show(trail, t < at - 4 || t >= 252 ? 0 : 1 - span(t, 238, 250), 1);
+          if (t === at) { k.ring(...heart, 3.2, false, 0.28, color); k.glow(...heart, 2.2, 0.14, color); }
+          ray.position.set(0, 0.8, FOE);
+          k.show(ray, life(t, HIT + 1 + (i % 4), HIT + 5 + (i % 4), HIT + 22, HIT + 40));
+        });
+
+        // 부서진 고리: 처음엔 후광, 검은 별의 띠, 끝에는 다시 후광으로.
+        const band = t >= 252 && t < HIT;
+        const grow = band ? 0.5 + out(span(t, 252, 292)) * 3.7 : 0;
+        const [hx, hy, hz] = [0, 7.6, 0.4];
+        pieces.forEach((m, i) => {
+          m.position.set(band ? hx : 0, band ? hy : 2, band ? hz : -0.9);
+          m.rotation.set(band ? 1.15 : 0, 0, (i / 7) * TAU + t * (band ? 0.035 : 0.01));
+          m.scale.setScalar(band ? grow * 1.75 : t < 150 ? 2.2 : 1.9);
+          k.show(m, t < 150 ? span(t, 66 + i * 4, 92 + i * 4) : band ? (t < 304 ? 1 : 0) : t >= 364 ? span(t, 362, 376) : 0, band ? 0.7 : 0.25);
+        });
+        hole.visible = band && t < 304;
+        hole.position.set(hx, hy, hz);
         hole.scale.setScalar(Math.max(0.01, grow));
         halo.position.copy(hole.position);
-        halo.rotation.set(1.25, t * 0.02, 0.35);
+        halo.lookAt(k.at(1.4, 0.35, 10.6));
         halo.scale.setScalar(Math.max(0.01, grow));
         k.show(halo, hole.visible ? 1 : 0, 1);
         disk.position.copy(hole.position);
-        disk.rotation.set(-0.32, t * 0.11, 0.35);
-        disk.scale.set(grow * 1.2, 1, grow * 1.2);
+        disk.rotation.set(-0.3, t * 0.09, 0.22);
+        disk.scale.set(grow, 1, grow);
         k.show(disk, hole.visible ? 1 : 0);
-        pieces.forEach(({ m, i }) => {
-          const a = (i / 7) * TAU + t * 0.018;
-          m.position.set(0, early ? 1.9 : y, early ? -0.7 : z);
-          m.rotation.set(early ? 0 : 1.2, 0, a);
-          m.scale.setScalar(early ? 1.8 + out(span(t, 70, 120)) * 1 : 2.8 + 2 * out(span(t, 252, 300)) - 4.4 * into(span(t, 304, HIT)));
-          k.show(m, t >= HIT ? 0 : t < 150 ? span(t, 70, 104) : 1, 0.4);
-        });
-        rocks.forEach(({ m, a, d, s, y: h }, i) => {
-          const up = out(span(t, 252 + i, 296 + i));
-          const suck = into(span(t, 300, HIT - 2));
-          const r = d * (1 - suck);
-          m.position.set(Math.cos(a + t * 0.02) * r, up * h + (top[1] - h) * suck, FOE + Math.sin(a + t * 0.02) * r);
+        rocks.forEach(({ m, a, d, s, y }, i) => {
+          const up = out(span(t, 254 + i * 0.5, 286 + i * 0.5));
+          const suck = into(span(t, 270, 306));
+          const turn = a + t * 0.025 + suck * 2.4;
+          m.position.set(hx + Math.cos(turn) * d * (1 - suck * 0.8), up * y + (hy - y) * suck, hz + Math.sin(turn) * d * (1 - suck * 0.8));
           m.rotation.set(t * 0.06 + i, t * 0.05, 0);
-          m.scale.setScalar(s * (1 - suck * 0.7));
-          k.show(m, t > 252 + i && t < HIT ? 1 : 0, suck);
+          m.scale.setScalar(s * (1 - suck * 0.6));
+          k.show(m, band && t < 304 ? up : 0, suck);
         });
-        if (hole.visible) k.gather(x, y, z, early ? 2.6 : 6, early ? 3 : 7);
-        for (const b of beats) if (t === b) { k.fx.quake(k.at(0, 0, FOE), 1.9, k.color); k.ring(0, 0.1, FOE, 5, true, 0.4); }
-        nova.position.set(0, 1.9, FOE);
-        k.boom(nova, t - HIT, 5.6, 74);
-        second.position.set(0, 2.2, FOE);
-        k.boom(second, t - HIT - 12, 4.2, 66);
-        const g = out(span(t, HIT, HIT + 44));
+        if (band && t < 304) {
+          k.fx.kick(0.1 + span(t, 260, 304) * 0.16, 0);
+          if (t % 8 === 0) k.fx.quake(k.at(rand(-5, 5), 0, rand(-4, 5)), 1.4, GOLD);
+          for (const i of each(6)) { const a = rand(0, TAU); const r = rand(1, 8); k.streak(Math.cos(a) * r, rand(0, 2), Math.sin(a) * r, -Math.cos(a) * r * 1.6, rand(9, 17), -Math.sin(a) * r * 1.6, 0.05, 20, 0.35, i % 3 ? GOLD : LIGHTS[Math.floor(rand(0, 12))]!); }
+        }
+        // 세상이 꺼지고 점 하나만 남는다.
+        if (t >= 304 && t < HIT - 1) {
+          const u = span(t, 304, HIT - 2);
+          k.gather(...heart, 4.6 * (1 - u) + 0.6, 6);
+          k.glow(...heart, 1.6 * (1 - u) + 0.25, 0.05, 0xffffff);
+          if (t % 5 === 0) k.ring(...heart, 0.8, false, 0.12, GOLD);
+        }
+
+        const g = out(span(t, HIT, HIT + 46));
+        for (const [m, w] of [[pillar, 1], [core, 0.75]] as const) {
+          m.position.set(0, 0, FOE);
+          m.scale.set((0.35 + g * 1.25) * w, 1, (0.35 + g * 1.25) * w);
+          k.show(m, life(t, HIT - 1, HIT + 1, HIT + 26, HIT + 46));
+        }
+        shells.forEach((m, i) => {
+          const u = out(span(t, HIT + i * 8, HIT + 40 + i * 8));
+          m.position.set(0, 0.6, FOE);
+          m.scale.setScalar(0.5 + u * (i ? 7 : 9.5));
+          k.show(m, life(t, HIT + i * 8, HIT + 2 + i * 8, HIT + 12 + i * 8, HIT + 40 + i * 8));
+        });
         wall.position.set(0, 0, FOE);
-        wall.scale.set(0.3 + g * 3.2, 1.2 - g * 0.5, 0.3 + g * 3.2);
-        k.show(wall, life(t, HIT, HIT + 2, HIT + 24, HIT + 52));
-        if (t >= HIT && t < HIT + 24 && t % 6 === 0) k.ring(0, 1.9, FOE, 9 + (t - HIT) * 0.4, (t / 6) % 2 === 0, 0.6, t % 12 ? PAPER : k.color);
+        wall.scale.set(0.3 + g * 3.8, 1.3 - g * 0.6, 0.3 + g * 3.8);
+        k.show(wall, life(t, HIT, HIT + 2, HIT + 26, HIT + 44));
+        for (const [when, r, n] of [[HIT + 5, 3.4, 5], [HIT + 13, 6.4, 7]] as const) if (t === when) for (const i of each(k.low ? n - 2 : n)) { const a = (i / n) * TAU + r; k.fx.quake(k.at(Math.cos(a) * r, 0, FOE + Math.sin(a) * r), 1.8, GOLD); }
+        if (t >= HIT && t < HIT + 20 && t % 5 === 0) k.ring(0, 0.1, FOE, 10 + (t - HIT) * 0.6, true, 0.55, LIGHTS[(t / 5) % 12]!);
+        if (t > HIT + 20) for (const i of each(2)) k.puff(rand(-5, 5), rand(2, 6), rand(-3, 4), 0.05, -0.8, i ? GOLD : LIGHTS[Math.floor(rand(0, 12))]!, 0.9);
+        boom.position.set(0, 0.9, FOE);
+        k.boom(boom, t - HIT, 3, 40);
       },
     };
   },
