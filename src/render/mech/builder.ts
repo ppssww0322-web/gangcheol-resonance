@@ -5,8 +5,8 @@ import { edge, hinge, hull, type Ring, rod, type V3 } from './kit';
 export const BONES = ['hips', 'spine', 'chest', 'neck', 'head', 'armL', 'foreL', 'handL', 'armR', 'foreR', 'handR', 'legL', 'shinL', 'footL', 'legR', 'shinR', 'footR'] as const;
 export type BoneName = (typeof BONES)[number];
 
-/** 주색 60%, 보조색 30%, 발광색 10%. deep은 주색의 그늘진 판, frame은 안쪽 골격, scarf는 빛나는 천. */
-export interface Palette { readonly main: number; readonly deep: number; readonly sub: number; readonly glow: number; readonly frame: number; readonly scarf: number }
+/** 주색 60%, 보조색 30%, 발광색 10%. deep은 주색의 그늘진 판, accent는 또렷하게 갈리는 둘째 색(없으면 sub), frame은 안쪽 골격, scarf는 빛나는 천. */
+export interface Palette { readonly main: number; readonly deep: number; readonly sub: number; readonly accent?: number; readonly glow: number; readonly frame: number; readonly scarf: number }
 export type Tone = keyof Palette;
 
 /** 기본 뼈대에 더 붙이는 움직이는 부품(어깨 덮개, 치마판, 각성 때 열리는 판). */
@@ -19,6 +19,8 @@ export interface ExtraBone {
   readonly follow?: { readonly bone: BoneName; readonly k: number };
   /** 치마판: 이 방향(도)으로 다리가 올라오면 밀려 올라간다. */
   readonly skirt?: { readonly angle: number; readonly legs: readonly ('L' | 'R')[]; readonly k?: number };
+  /** 저절로 흔들리는 부품(꼬리 마디, 떠 있는 드론). turn 흔들리는 각도(도), lift 오르내리는 높이(m), beat 빠르기, phase 시작 어긋남. */
+  readonly sway?: { readonly turn?: V3; readonly lift?: number; readonly beat: number; readonly phase: number };
   /** 각성했을 때 움직이는 양과 회전(도). hidden이면 평소에는 접혀 보이지 않는다. */
   readonly open?: { readonly move?: V3; readonly rot?: V3; readonly hidden?: boolean };
 }
@@ -56,7 +58,7 @@ export class Builder {
     for (let i = 0; i < p.length; i += 3) v.set(p[i]!, p[i + 1]!, p[i + 2]!).applyMatrix4(m).toArray(p, i);
     // 거울로 뒤집으면 면이 안쪽을 보므로 삼각형 순서를 되돌린다.
     if (m.determinant() < 0) for (let i = 0; i < p.length; i += 9) for (let k = 0; k < 3; k++) [p[i + 3 + k], p[i + 6 + k]] = [p[i + 6 + k]!, p[i + 3 + k]!];
-    (tone === 'glow' ? this.lights : this.armor).push({ bone, color: this.palette[tone], position: p, thin });
+    (tone === 'glow' ? this.lights : this.armor).push({ bone, color: this.palette[tone] ?? this.palette.sub, position: p, thin });
   }
 
   add(bone: string, tone: Tone, g: THREE.BufferGeometry, at: V3 = [0, 0, 0], rot: V3 = [0, 0, 0], scale: V3 = [1, 1, 1]): this {

@@ -1,9 +1,18 @@
 import * as THREE from 'three';
-import { armorMaterial, mechMaterial, outlineMaterial } from './materials';
+import { mechMaterial, outlineMaterial } from './materials';
 import { Builder, BONES, type BoneName, type Design, type ExtraBone, type Piece } from './mech/builder';
 import { gangrim } from './mech/gangrim';
 import { setDetail } from './mech/kit';
-import { cheolsan, seolrin } from './mech/standins';
+import { bia } from './mech/bia';
+import { cheolsan } from './mech/cheolsan';
+import { eunwol } from './mech/eunwol';
+import { heukjo } from './mech/heukjo';
+import { mir } from './mech/mir';
+import { narae } from './mech/narae';
+import { noejin } from './mech/noejin';
+import { seolrin } from './mech/seolrin';
+import { taehwang } from './mech/taehwang';
+import { yeoul } from './mech/yeoul';
 import { yuhwa } from './mech/yuhwa';
 import { Ribbon } from './ribbon';
 
@@ -12,7 +21,7 @@ export { BONES, type BoneName } from './mech/builder';
 export const THIGH = 0.45;
 export const SHIN = 0.43;
 
-export const DESIGNS: Readonly<Record<string, Design>> = { gangrim, yuhwa, cheolsan, seolrin };
+export const DESIGNS: Readonly<Record<string, Design>> = { gangrim, yuhwa, cheolsan, seolrin, heukjo, bia, noejin, mir, narae, eunwol, yeoul, taehwang };
 
 /** 화질마다 곡면을 나누는 정도. */
 export const DETAIL = { high: 0.75, mid: 0.75, low: 0.55 } as const;
@@ -176,15 +185,14 @@ export function createFighterModel(id: string, alternate = false, detail: number
     root.add(mesh);
     return mesh;
   };
-  const plain = id === 'cheolsan' || id === 'seolrin';
-  const armorMat = plain ? armorMaterial() : mechMaterial(palette.glow);
+  const armorMat = mechMaterial(palette.glow);
   const glow = new THREE.Color(palette.glow);
   const lightMat = new THREE.MeshBasicMaterial({ color: glow });
   const armor = skinned(made.armor, armorMat);
   armor.castShadow = true;
   const outline = skinned(made.solid, outlineMaterial);
   const light = made.light ? skinned(made.light, lightMat) : null;
-  const ribbons = (design.ribbons ?? []).map((r) => new Ribbon(bones[r.bone], r.at, r.length, r.width, palette[r.tone], r.tone === 'scarf'));
+  const ribbons = (design.ribbons ?? []).map((r) => new Ribbon(bones[r.bone], r.at, r.length, r.width, palette[r.tone] ?? palette.sub, r.tone === 'scarf'));
 
   // ── 따라 움직이는 부품 ──
   const rest = extras.map((e) => ({ e, node: nodes.get(e.name)!, q: new THREE.Quaternion().setFromEuler(new THREE.Euler(...((e.rot ?? [0, 0, 0]).map((v) => v * DEG) as [number, number, number]))), at: new THREE.Vector3(...e.at) }));
@@ -204,7 +212,9 @@ export function createFighterModel(id: string, alternate = false, detail: number
     }
     return Math.min(2.1, most * (k.k ?? 0.9));
   };
+  let beat = 0;
   const settle = (): void => {
+    beat += 1 / 60;
     for (const { e, node, q, at } of rest) {
       node.quaternion.copy(q);
       node.position.copy(at);
@@ -212,6 +222,12 @@ export function createFighterModel(id: string, alternate = false, detail: number
       if (e.skirt) {
         const a = e.skirt.angle * DEG;
         node.quaternion.premultiply(turn.setFromAxisAngle(axis.set(-Math.cos(a), 0, Math.sin(a)), pushed(e.skirt)));
+      }
+      if (e.sway) {
+        const w = Math.sin(beat * e.sway.beat + e.sway.phase);
+        if (e.sway.lift) node.position.y += w * e.sway.lift;
+        const t = e.sway.turn;
+        if (t) node.quaternion.multiply(turn.setFromEuler(euler.set(t[0] * DEG * w, t[1] * DEG * w, t[2] * DEG * w)));
       }
       if (e.open) {
         const { move, rot, hidden } = e.open;
