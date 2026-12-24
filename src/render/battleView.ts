@@ -5,7 +5,8 @@ import { MOVES, PROJECTILES } from '../data/moves';
 import type { Area, ProjectileKind } from '../data/types';
 import type { BattleEvent, BattleState, Projectile } from '../sim/state';
 import { Animator, SOMERSAULT } from './animator';
-import { createArena } from './arena';
+import { STAGES, type StageFeel, type StageId } from '../data/stages';
+import { type Arena, createArena } from './arena';
 import { createFighterModel, DETAIL, type FighterModel } from './fighterModel';
 import { GroundBreak } from './ground';
 import { Particles, SHAPE } from './particles';
@@ -42,7 +43,9 @@ interface Chunk { x: number; y: number; z: number; vx: number; vy: number; vz: n
 export class BattleView {
   readonly scene = new THREE.Scene();
   readonly camera = new THREE.PerspectiveCamera(48, 1, 0.1, 160);
-  private readonly arena;
+  private readonly arena: Arena;
+  private readonly feel: StageFeel;
+  private readonly sunFrom = new THREE.Vector3();
   private readonly particles = new Particles();
   private readonly actors: [Actor, Actor];
   private readonly assistModels = new Map<string, Actor>();
@@ -55,7 +58,7 @@ export class BattleView {
   private readonly ghosts: Ghost[][] = [[], []];
   private readonly chunks: THREE.InstancedMesh;
   private chunkList: Chunk[] = [];
-  private readonly ground = new GroundBreak();
+  private readonly ground: GroundBreak;
   private readonly sun = new THREE.DirectionalLight(0xfff4e6, 2.5);
   private state: BattleState;
   private time = 0;
@@ -76,10 +79,16 @@ export class BattleView {
   private readonly tmp2 = new THREE.Vector3();
   private readonly back = new THREE.Vector3();
 
-  constructor(private readonly renderer: THREE.WebGLRenderer, state: BattleState, private readonly human: number, private options: ViewOptions) {
+  constructor(private readonly renderer: THREE.WebGLRenderer, state: BattleState, private readonly human: number, private options: ViewOptions, stage: StageId) {
     this.state = state;
-    this.arena = createArena(renderer);
-    this.scene.add(this.arena.group, this.particles.mesh, new THREE.HemisphereLight(0xdfeaf0, 0x6d7674, 1.5), this.sun, this.sun.target);
+    this.feel = STAGES[stage].feel;
+    this.ground = new GroundBreak(this.feel.slab);
+    this.arena = createArena(renderer, stage, options.quality === 'low', options.calm);
+    const [sunColor, sunPower, sunAt] = this.arena.look.sun;
+    this.sun.color.set(sunColor);
+    this.sun.intensity = sunPower;
+    this.sunFrom.fromArray(sunAt).setLength(17);
+    this.scene.add(this.arena.group, this.particles.mesh, this.arena.light, this.sun, this.sun.target);
     this.sun.shadow.mapSize.set(1024, 1024);
     const shadow = this.sun.shadow.camera;
     shadow.left = shadow.bottom = -9;
@@ -104,7 +113,7 @@ export class BattleView {
     });
     this.camYaw = (state.fighters[human]!.camYaw / 1024) * TAU;
 
-    this.chunks = new THREE.InstancedMesh(new THREE.TetrahedronGeometry(1), new THREE.MeshToonMaterial({ color: 0x3a4246 }), 130);
+    this.chunks = new THREE.InstancedMesh(new THREE.TetrahedronGeometry(1), new THREE.MeshToonMaterial({ color: this.feel.chunk }), 130);
     this.chunks.count = 0;
     this.chunks.frustumCulled = false;
     this.scene.add(this.chunks, this.ground.mesh);
@@ -349,7 +358,24 @@ export class BattleView {
     for (let i = 0; i < count; i++) {
       const a = rand(0, TAU);
       const v = rand(1.5, 5.5) * size;
-      this.particles.add({ at: { x: at.x + Math.cos(a) * 0.3, y: 0.15, z: at.z + Math.sin(a) * 0.3 }, shape: SHAPE.ink, color: i % 3 ? 0x8d9694 : 0x59646a, life: rand(0.45, 0.95), size: rand(0.3, 0.6) * size, grow: 2.3, v: { x: Math.cos(a) * v, y: rand(0.8, 3.2) * size, z: Math.sin(a) * v }, drag: 3.5, alpha: 0.6 });
+      this.particles.add({ at: { x: at.x + Math.cos(a) * 0.3, y: 0.15, z: at.z + Math.sin(a) * 0.3 }, shape: SHAPE.ink, color: this.feel.dust[i % 3 ? 0 : 1], life: rand(0.45, 0.95), size: rand(0.3, 0.6) * size, grow: 2.3, v: { x: Math.cos(a) * v, y: rand(0.8, 3.2) * size, z: Math.sin(a) * v }, drag: 3.5, alpha: 0.6 });
+    }
+  }
+
+  /** 스테이지마다 다른 것이 튄다: 물방울, 불티, 눈, 꽃잎, 모래, 빛. */
+  private splash(at: THREE.Vector3, size: number, detail: number): void {
+    const f = this.feel.spray;
+    const look = f.look;
+    for (let i = 0; i < f.count * Math.min(size, 2) * detail; i++) {
+      const a = rand(0, TAU);
+      const v = rand(0.3, 1) * f.up * 0.62;
+      this.particles.add({
+        at: { x: at.x + Math.cos(a) * size * 0.4, y: 0.1, z: at.z + Math.sin(a) * size * 0.4 },
+        shape: look === 'drop' || look === 'spark' ? SHAPE.streak : look === 'glow' ? SHAPE.glow : SHAPE.ink,
+        color: f.colors[i % 2 as 0 | 1], life: f.life * rand(0.6, 1.1), size: f.size * rand(0.7, 1.4),
+        ...(look === 'drop' || look === 'spark' ? { stretch: 7 } : {}),
+        v: { x: Math.cos(a) * v, y: rand(0.45, 1) * f.up, z: Math.sin(a) * v }, gravity: f.fall, drag: look === 'flake' ? 1.4 : 0.6, add: look === 'flake' ? 0 : 0.8,
+      });
     }
   }
 
@@ -365,6 +391,7 @@ export class BattleView {
     // 아주 큰 폭발에서도 먼지가 두 기체를 가리지 않게 개수와 크기에 한도를 둔다.
     this.dust(at, Math.round(12 * Math.min(size, 1.9) * detail), 0.7 + Math.min(size, 1.9) * 0.2);
     this.debris(at, Math.round(13 * size * detail), 3.4 + size * 1.5);
+    this.splash(at, size, detail);
     this.kick(0.12 + size * 0.11, size > 1.5 ? 1 : 0.5);
   }
 
@@ -545,8 +572,8 @@ export class BattleView {
         break;
       case 'wall': {
         const at = this.pos(e, 1).addScaledVector(dir, 0.5);
-        for (let i = 0; i < 3; i++) this.ring(at, i ? 0x2fe0c8 : PAPER, 1.6 + i * 1.1, false, 0.3 + i * 0.14);
-        this.burst(at, 0x2fe0c8, 1.1, 16, dir.clone().negate());
+        for (let i = 0; i < 3; i++) this.ring(at, i ? this.arena.look.edge : PAPER, 1.6 + i * 1.1, false, 0.3 + i * 0.14);
+        this.burst(at, this.arena.look.edge, 1.1, 16, dir.clone().negate());
         this.debris(at, 10, 4);
         this.kick(0.3, 0.7);
         break;
@@ -686,10 +713,11 @@ export class BattleView {
 
     this.dark += ((s.cut && s.cut.t < 384 ? 1 : 0) - this.dark) * smooth(dt, s.cut ? 9 : 5);
     this.arena.setDark(this.dark, this.sky);
+    this.arena.update(dt);
     this.moveCamera(dt);
     const mid = this.tmp.addVectors(this.actors[0].at, this.actors[1].at).multiplyScalar(0.5);
     this.sun.target.position.set(mid.x, 0, mid.z);
-    this.sun.position.set(mid.x - 7, 15, mid.z + 5);
+    this.sun.position.copy(this.sunFrom).add(this.sun.target.position);
     this.renderer.render(this.scene, this.camera);
   }
 
@@ -885,6 +913,7 @@ export class BattleView {
     this.shake *= 1 - smooth(dt, 9);
     this.punch *= 1 - smooth(dt, 10);
     cam.position.copy(this.eye);
+    this.arena.setNear(Math.min(...this.actors.map((a) => a.at.distanceTo(this.eye))) + 0.8);
     if (cam.position.y < 0.25) cam.position.y = 0.25;
     cam.lookAt(this.look);
     const n = this.shake;

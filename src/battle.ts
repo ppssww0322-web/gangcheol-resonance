@@ -1,6 +1,7 @@
 import type * as THREE from 'three';
 import type { Sfx } from './audio/sfx';
 import type { CpuLevelId } from './data/cpu';
+import { STAGE_IDS, type StageId } from './data/stages';
 import { BattleView, type Quality, renderPortrait } from './render/battleView';
 import { CHARACTER_IDS } from './data/characters';
 import { cpuInput, createCpu } from './sim/cpu';
@@ -10,7 +11,7 @@ import { step } from './sim/step';
 import type { Controls } from './ui/controls';
 import { Hud } from './ui/hud';
 
-export interface BattleSetup { mine: string; foe: string; assists: [string, string]; level: CpuLevelId | 'training' }
+export interface BattleSetup { mine: string; foe: string; assists: [string, string]; level: CpuLevelId | 'training'; stage: StageId | 'random' }
 
 const TICK = 1 / TICKS_PER_SECOND;
 
@@ -26,6 +27,8 @@ function pickAssists(foe: string, seed: number): [string, string] {
 export class Battle {
   state: BattleState;
   paused = false;
+  /** 무작위까지 정해진 실제 스테이지. */
+  readonly stage: StageId;
   private readonly view: BattleView;
   readonly hud: Hud;
   private readonly cpu;
@@ -37,7 +40,8 @@ export class Battle {
     this.state = createBattle({ chars, allies: [setup.assists, pickAssists(setup.foe, seed)], training: setup.level === 'training', skippable: true });
     this.cpu = setup.level === 'training' ? null : createCpu(setup.level, seed);
     const portraits = [renderPortrait(renderer, setup.mine, false), renderPortrait(renderer, setup.foe, setup.mine === setup.foe)];
-    this.view = new BattleView(renderer, this.state, 0, options);
+    this.stage = setup.stage === 'random' ? STAGE_IDS[seed % STAGE_IDS.length]! : setup.stage;
+    this.view = new BattleView(renderer, this.state, 0, options, this.stage);
     this.hud = new Hud(0, chars, this.state.allies, portraits, options.calm, () => controls.skip(), onPause);
   }
 

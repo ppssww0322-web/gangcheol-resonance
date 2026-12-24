@@ -18,7 +18,7 @@ export class GroundBreak {
   private readonly p = new THREE.Vector3();
   private readonly s = new THREE.Vector3();
 
-  constructor() {
+  constructor(colors: readonly [number, number, number]) {
     // 모서리가 어긋난 돌판. 면마다 각이 지게 꼭짓점을 나눈다.
     const g = new THREE.BoxGeometry(1, 1, 1).toNonIndexed();
     const pos = g.getAttribute('position');
@@ -31,7 +31,7 @@ export class GroundBreak {
     g.computeVertexNormals();
     this.mesh = new THREE.InstancedMesh(g, flatToon(0xffffff), MAX);
     const color = new THREE.Color();
-    for (let i = 0; i < MAX; i++) this.mesh.setColorAt(i, color.setHex([0x8b9593, 0x747f7e, 0x5f6a6b][i % 3]!));
+    for (let i = 0; i < MAX; i++) this.mesh.setColorAt(i, color.setHex(colors[i % 3]!));
     this.mesh.count = 0;
     this.mesh.castShadow = true;
     this.mesh.frustumCulled = false;

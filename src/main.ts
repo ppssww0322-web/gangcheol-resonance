@@ -30,7 +30,7 @@ function startApp(renderer: THREE.WebGLRenderer): void {
   const sfx = new Sfx();
   const controls = new Controls(settings);
   const title = createTitleScene(renderer);
-  const setup: BattleSetup = { mine: 'gangrim', foe: 'yuhwa', assists: ['cheolsan', 'seolrin'], level: 'easy' };
+  const setup: BattleSetup = { mine: 'gangrim', foe: 'yuhwa', assists: ['cheolsan', 'seolrin'], level: 'easy', stage: 'random' };
   let battle: Battle | null = null;
   const portraits: Record<string, string> = {};
   let painting = false;
@@ -157,5 +157,6 @@ function startApp(renderer: THREE.WebGLRenderer): void {
   });
   // 개발·자동 확인용: 전투 상태를 읽기만 한다.
   Object.defineProperty(window, '__battle', { get: () => battle?.state ?? null });
+  Object.defineProperty(window, '__stage', { get: () => battle?.stage ?? null });
   Object.defineProperty(window, '__render', { get: () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles }) });
 }

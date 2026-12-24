@@ -1,4 +1,5 @@
 import { CHARACTER_IDS, CHARACTERS } from '../data/characters';
+import { STAGE_IDS, STAGES } from '../data/stages';
 import type { BattleSetup } from '../battle';
 import type { BattleState } from '../sim/state';
 import { HP_BAR, MATCH_TIME, MAX_HP } from '../data/battle';
@@ -21,7 +22,9 @@ const LEVELS: readonly (readonly [BattleSetup['level'], string, string])[] = [
 
 type Slot = 'mine' | 'foe' | 'assist1' | 'assist2';
 const SLOTS: readonly (readonly [Slot, string])[] = [['mine', '내 기체'], ['foe', '상대'], ['assist1', '지원 1'], ['assist2', '지원 2']];
-let slot: Slot = 'mine';
+let slot: Slot | 'stage' = 'mine';
+const stageName = (id: BattleSetup['stage']): string => (id === 'random' ? '무작위' : STAGES[id].name);
+const stagePic = (id: BattleSetup['stage']): string => (id === 'random' ? '' : `<img src="stages/${id}.jpg" alt="" loading="lazy" />`);
 
 const inSlot = (s: BattleSetup, k: Slot): string => (k === 'mine' ? s.mine : k === 'foe' ? s.foe : s.assists[k === 'assist1' ? 0 : 1]);
 
@@ -44,10 +47,13 @@ export function buildSetup(setup: BattleSetup, portraits: Record<string, string>
     <header><button class="line back">뒤로</button><h2>전투 준비</h2></header>
     <div class="picks">
       <div class="slots" role="group" aria-label="고를 자리">${SLOTS.map(([k, title]) => `
-        <button class="slot ${k}" data-slot="${k}"><i>${title}</i>${face(inSlot(setup, k))}<b></b></button>`).join('')}</div>
+        <button class="slot ${k}" data-slot="${k}"><i>${title}</i>${face(inSlot(setup, k))}<b></b></button>`).join('')}
+        <button class="slot place" data-slot="stage"><i>스테이지</i><span class="view"></span><b></b></button></div>
       <div class="roster">
         <div class="cards">${CHARACTER_IDS.map((id) => `
           <button class="card" data-id="${id}">${face(id)}<span>${CHARACTERS[id]!.name}</span></button>`).join('')}</div>
+        <div class="cards places" hidden>${([...STAGE_IDS, 'random'] as const).map((id) => `
+          <button class="card" data-stage="${id}">${stagePic(id)}<span>${stageName(id)}</span></button>`).join('')}</div>
         <p class="about" role="status"></p>
       </div>
     </div>
@@ -55,7 +61,7 @@ export function buildSetup(setup: BattleSetup, portraits: Record<string, string>
       <button class="level" data-level="${id}"><b>${name}</b><span>${text}</span></button>`).join('')}</fieldset>
     <button class="ink big go">전투 시작</button></div>`;
   const draw = () => {
-    for (const b of root.querySelectorAll<HTMLElement>('.slot')) {
+    for (const b of root.querySelectorAll<HTMLElement>('.slot:not(.place)')) {
       const k = b.dataset['slot'] as Slot;
       const id = inSlot(setup, k);
       b.setAttribute('aria-pressed', String(k === slot));
@@ -64,16 +70,31 @@ export function buildSetup(setup: BattleSetup, portraits: Record<string, string>
       img.dataset['face'] = id;
       if (portraits[id]) img.src = portraits[id];
     }
+    const placeSlot = $('.slot.place', root);
+    placeSlot.setAttribute('aria-pressed', String(slot === 'stage'));
+    $('b', placeSlot).textContent = stageName(setup.stage);
+    $('.view', placeSlot).innerHTML = stagePic(setup.stage);
+    for (const b of root.querySelectorAll<HTMLElement>('.level')) b.setAttribute('aria-pressed', String(b.dataset['level'] === setup.level));
+    $('.cards:not(.places)', root).hidden = slot === 'stage';
+    $('.places', root).hidden = slot !== 'stage';
+    if (slot === 'stage') {
+      for (const b of root.querySelectorAll<HTMLElement>('[data-stage]')) b.setAttribute('aria-pressed', String(b.dataset['stage'] === setup.stage));
+      const info = setup.stage === 'random' ? null : STAGES[setup.stage];
+      $('.about', root).innerHTML = info
+        ? `<b>${info.name}</b> ${info.home.map((id) => CHARACTERS[id]!.name).join('·')}의 홈 스테이지<br />${info.about}`
+        : '<b>무작위</b> 싸울 때마다 열 곳 가운데 하나가 나온다<br />어디서 싸워도 경기장 크기와 판정은 같다';
+      return;
+    }
     const now = inSlot(setup, slot);
-    for (const b of root.querySelectorAll<HTMLElement>('.card')) b.setAttribute('aria-pressed', String(b.dataset['id'] === now));
+    for (const b of root.querySelectorAll<HTMLElement>('.card[data-id]')) b.setAttribute('aria-pressed', String(b.dataset['id'] === now));
     const c = CHARACTERS[now]!;
     $('.about', root).innerHTML = slot === 'assist1' || slot === 'assist2'
       ? `<b>${c.name}</b> 부르면 나타나 스킬 1을 쓰고 돌아간다<br /><b>${c.skillNames[0]}</b> ${c.skillTips[0]}`
       : `<b>${c.name}</b> ${c.type}. ${c.about}<br /><b>${c.skillNames[0]}</b> ${c.skillTips[0]} <b>${c.skillNames[1]}</b> ${c.skillTips[1]} <b>${c.ultimate.name}</b> 필살기`;
-    for (const b of root.querySelectorAll<HTMLElement>('.level')) b.setAttribute('aria-pressed', String(b.dataset['level'] === setup.level));
   };
-  for (const b of root.querySelectorAll<HTMLElement>('.slot')) b.onclick = () => { slot = b.dataset['slot'] as Slot; draw(); };
-  for (const b of root.querySelectorAll<HTMLElement>('.card')) b.onclick = () => { place(setup, slot, b.dataset['id']!); draw(); };
+  for (const b of root.querySelectorAll<HTMLElement>('.slot')) b.onclick = () => { slot = b.dataset['slot'] as Slot | 'stage'; draw(); };
+  for (const b of root.querySelectorAll<HTMLElement>('.card[data-id]')) b.onclick = () => { if (slot !== 'stage') place(setup, slot, b.dataset['id']!); draw(); };
+  for (const b of root.querySelectorAll<HTMLElement>('[data-stage]')) b.onclick = () => { setup.stage = b.dataset['stage'] as BattleSetup['stage']; draw(); };
   for (const b of root.querySelectorAll<HTMLElement>('.level')) b.onclick = () => { setup.level = b.dataset['level'] as BattleSetup['level']; draw(); };
   $('.go', root).onclick = start;
   $('.back', root).onclick = back;
