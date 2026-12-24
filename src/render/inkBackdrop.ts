@@ -49,14 +49,18 @@ export function createInkBackdrop(renderer: THREE.WebGLRenderer) {
   quad.frustumCulled = false;
   const scene = new THREE.Scene().add(quad);
   const camera = new THREE.Camera();
+  const draw = () => {
+    renderer.setRenderTarget(target);
+    renderer.render(scene, camera);
+    renderer.setRenderTarget(null);
+  };
+  renderer.domElement.addEventListener('webglcontextrestored', draw);
   return {
     texture: target.texture,
     resize(width: number, height: number) {
       target.setSize(width, height);
       material.uniforms['uAspect']!.value = width / height;
-      renderer.setRenderTarget(target);
-      renderer.render(scene, camera);
-      renderer.setRenderTarget(null);
+      draw();
     },
   };
 }

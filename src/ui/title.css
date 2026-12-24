@@ -96,3 +96,7 @@ h1 {
 .install { display: flex; align-items: center; gap: 10px; padding-left: 12px; background: rgb(216 219 214 / 92%); font-size: 13px; line-height: 1.4; word-break: keep-all; }
 .install[hidden] { display: none; }
 .install button { flex: none; min-width: 44px; min-height: 44px; text-decoration: underline; }
+
+/* 화면이 끊기거나 멈췄을 때의 안내 */
+#trouble { position: fixed; inset: 0; z-index: 90; display: grid; place-content: center; justify-items: center; gap: 18px; padding: 24px; background: var(--paper); color: var(--ink); text-align: center; font-size: 18px; }
+#trouble[hidden] { display: none; }

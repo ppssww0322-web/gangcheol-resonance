@@ -15,7 +15,7 @@ SPEC.md는 사용자가 준 원문이므로 고치지 않는다. 바뀐 결정�
 | `src/sim/` | 전투 계산. 화면·시간·네트워크를 모른다. `step.ts` 규칙, `state.ts` 상태, `cpu.ts` 상대 |
 | `src/render/` | Three.js 3D 그리기. `mech/` 부품 함수(`kit.ts`)·조립기(`builder.ts`)·기체 설계도(기체마다 파일 하나), `fighterModel.ts` 설계도를 뼈대 달린 모델로 합치기, `externalModel.ts` 외부 glTF 불러오기, `posesBase.ts` 공용 자세, `posesKit.ts` 10기 전용 자세, `kitMotions.ts` 10기 동작 표, `poses.ts`(합침)+`animator.ts` 동작, `battleView.ts` 카메라·이펙트, `shots.ts` 날아가는 것의 생김새, `ultKit.ts`·`ultShapes.ts`·`ultShow.ts` 필살기 장면(도구·모양·기체별 연출과 카메라), `ground.ts` 땅 깨기 바위판, `arena.ts` 임시 경기장 |
 | `src/arcade.ts` | 아케이드 규칙(상대 뽑기·난이도·보스 보정)과 진행 저장 |
-| `src/data/story/` | `pairs.ts` 대화 66조합, `victories.ts` 승리 대사, `solos.ts` 시작 장면·엔딩, `episodes.ts` 스토리 본편 15전, `tales.ts` 기체별 이야기 12×3편(사용자 요청으로 추가), `index.ts` 읽는 함수 |
+| `src/data/story/` | `pairs.ts` 대화 66조합, `victories.ts` 승리 대사, `solos.ts` 시작 장면·엔딩, `episodes.ts` 스토리 본편 15전, `tales.ts` 기체별 이야기 12×3편(사용자 요청으로 추가). `data/balance.ts`는 기체별 맷집, `index.ts` 읽는 함수 |
 | `src/story.ts`, `src/ui/storyScreen.ts` | 스토리 진행 저장과 목록 화면 |
 | 대화 장면 | `src/render/talkView.ts` 3D와 카메라, `src/render/talkPoses.ts` 서 있는 버릇과 몸짓, `src/ui/talk.ts` 글과 조작, `src/ui/arcadeScreens.ts` 아케이드 화면 |
 | `src/battle.ts` | 한 판 진행(초당 60번 계산 + 화면 그리기 연결) |

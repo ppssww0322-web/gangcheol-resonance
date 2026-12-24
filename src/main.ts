@@ -303,12 +303,27 @@ function startApp(renderer: THREE.WebGLRenderer): void {
   resize();
 
   let last = performance.now();
+  let lost = false;
+  const trouble = document.querySelector<HTMLElement>('#trouble')!;
+  const tell = (text: string) => { trouble.querySelector('p')!.textContent = text; trouble.hidden = !text; };
+  trouble.querySelector('button')!.onclick = () => location.reload();
+  // 폰이 다른 앱에 다녀오면 3D 화면이 끊길 수 있다. 전투를 멈추고, 돌아오면 이어 간다.
+  canvas.addEventListener('webglcontextlost', () => { lost = true; pause(); tell('화면을 되살리고 있습니다. 오래 걸리면 새로고침해 주세요.'); });
+  canvas.addEventListener('webglcontextrestored', () => { lost = false; tell(''); });
   renderer.setAnimationLoop((now) => {
     const dt = Math.min(0.1, Math.max(0, (now - last) / 1000));
     last = now;
-    if (battle) battle.frame(dt);
-    else if (talk) talk.frame(dt);
-    else title.render(now);
+    if (lost) return;
+    try {
+      if (battle) battle.frame(dt);
+      else if (talk) talk.frame(dt);
+      else title.render(now);
+    } catch (error) {
+      // 멈춘 화면만 남지 않게 안내를 띄운다. 아케이드와 스토리 진행은 저장되어 있다.
+      renderer.setAnimationLoop(null);
+      tell('게임에 문제가 생겨 멈췄습니다. 새로고침하면 마지막 진행부터 이어집니다.');
+      throw error;
+    }
     // 화면 확인 스크립트가 "첫 화면이 그려졌는지" 알 수 있게 표시한다.
     canvas.dataset['ready'] = 'true';
   });

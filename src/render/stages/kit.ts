@@ -368,12 +368,21 @@ export class StageKit {
     });
     const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material);
     quad.frustumCulled = false;
-    const old = this.renderer.getRenderTarget();
-    this.renderer.setRenderTarget(target);
-    this.renderer.render(new THREE.Scene().add(quad), new THREE.Camera());
-    this.renderer.setRenderTarget(old);
-    material.dispose();
-    quad.geometry.dispose();
+    const scene = new THREE.Scene().add(quad);
+    const camera = new THREE.Camera();
+    const draw = () => {
+      const old = this.renderer.getRenderTarget();
+      this.renderer.setRenderTarget(target);
+      this.renderer.render(scene, camera);
+      this.renderer.setRenderTarget(old);
+      material.dispose();
+      quad.geometry.dispose();
+    };
+    draw();
+    // 폰이 다른 앱에 다녀오면 그려 둔 그림이 사라질 수 있다. 그때 다시 그린다.
+    const canvas = this.renderer.domElement;
+    canvas.addEventListener('webglcontextrestored', draw);
+    this.own({ dispose: () => canvas.removeEventListener('webglcontextrestored', draw) });
     return target.texture;
   }
 
