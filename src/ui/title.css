@@ -57,7 +57,7 @@ h1 {
   flex-wrap: wrap;
   align-items: center;
   gap: 10px;
-  max-width: 46vw;
+  max-width: 56vw;
   pointer-events: auto;
 }
 .status { width: 100%; font-size: max(12px, 1.7vh); color: var(--ink-soft); }

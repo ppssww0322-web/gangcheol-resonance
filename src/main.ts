@@ -11,7 +11,11 @@ import { renderPortrait } from './render/battleView';
 import { createTitleScene } from './render/titleScene';
 import { ARCADE_LEVELS, type ArcadeRun, BOSS_TOUGH, createRun, FINAL_AT, isBoss, loadCleared, loadRun, RIVAL_AT, saveCleared, saveRun, stageOf } from './arcade';
 import { ENDINGS, FINAL_WINS, OPENINGS, pairTalk, parseTalk, RIVAL_WINS, type Tale } from './data/story';
+import { type Beat, EPISODES } from './data/story/episodes';
+import type { Line } from './data/story';
 import type { BattleState } from './sim/state';
+import { chapterCard, episodeSetup, isChapterStart, loadStory, winEpisode } from './story';
+import { buildStory, buildStoryEnd } from './ui/storyScreen';
 import { buildArcade, buildFinale, buildLadder } from './ui/arcadeScreens';
 import { Talk, type TalkScene } from './ui/talk';
 import { Controls } from './ui/controls';
@@ -42,6 +46,8 @@ function startApp(renderer: THREE.WebGLRenderer): void {
   let talk: Talk | null = null;
   /** 지금 하는 아케이드. 배틀 모드면 null. */
   let run: ArcadeRun | null = null;
+  /** 지금 하는 스토리 편. 스토리 모드가 아니면 null. */
+  let episode: { at: number; easy: boolean } | null = null;
   const portraits: Record<string, string> = {};
   let painting = false;
   sfx.setVolume(settings.volume);
@@ -69,13 +75,13 @@ function startApp(renderer: THREE.WebGLRenderer): void {
   install.hidden = !/iPhone|iPod/.test(navigator.userAgent) || /CriOS|FxiOS/.test(navigator.userAgent) || matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches || (navigator as { standalone?: boolean }).standalone === true;
   install.querySelector('button')!.onclick = () => { install.hidden = true; };
   const goSetup = () => {
-    run = null;
+    run = episode = null;
     buildSetup(setup, portraits, () => fade(fight), goTitle);
     showOnly('setup');
     if (!painting) paintPortraits();
   };
   const goArcade = () => {
-    run = null;
+    run = episode = null;
     buildArcade(setup, loadRun(), loadCleared(), portraits, {
       start: () => { run = createRun(setup.mine, setup.assists); saveRun(run); playTale(OPENINGS[run.mine]!, ladder); },
       resume: () => { run = loadRun(); ladder(); },
@@ -98,10 +104,10 @@ function startApp(renderer: THREE.WebGLRenderer): void {
       requestAnimationFrame(() => requestAnimationFrame(() => veil.classList.remove('on')));
     }, 230);
   };
-  const playTalk = (scene: TalkScene, next: () => void) => fade(() => {
+  const playTalk = (scene: TalkScene, next: (skipped: boolean) => void) => fade(() => {
     endBattle();
     fullscreen();
-    talk = new Talk(renderer, scene, settings, () => fade(() => { endTalk(); next(); }));
+    talk = new Talk(renderer, scene, settings, (skipped) => fade(() => { endTalk(); next(skipped); }));
     talk.resize(innerWidth, innerHeight);
     music.duck(0.55);
     void music.play(scene.stage);
@@ -136,6 +142,42 @@ function startApp(renderer: THREE.WebGLRenderer): void {
     const onward = at === FINAL_AT ? () => playTale(ENDINGS[now.mine]!, finale) : () => fade(() => { endBattle(); ladder(); });
     if (at === FINAL_AT) saveCleared(now.mine); else saveRun(now);
     return [['다음', won ? () => playTalk({ stage, cast: [now.mine, foe], lines: parseTalk(won), fallen: foe }, at === FINAL_AT ? onward : ladder) : onward], ['타이틀로', leave]];
+  };
+
+  // ── 스토리 진행: 목록 → 싸우기 전 이야기 → 전투 → 싸운 뒤 이야기 → 목록 ──
+  const goStory = () => {
+    run = episode = null;
+    music.stop();
+    buildStory(loadStory(), portraits, playEpisode, goTitle);
+    showOnly('story');
+    if (!painting) paintPortraits();
+  };
+  /** 여러 토막을 이어서 보여 준다. 건너뛰면 남은 토막도 함께 건너뛴다. */
+  const playBeats = (beats: readonly Beat[], next: () => void, card?: TalkScene['card'], past: readonly Line[] = []) => {
+    const [beat, ...rest] = beats;
+    if (!beat) return next();
+    const lines = parseTalk(beat.text);
+    playTalk({ stage: beat.stage, cast: beat.cast, lines, past, ...(beat.fallen ? { fallen: beat.fallen } : {}), ...(card ? { card } : {}) }, (skipped) => (skipped ? next() : playBeats(rest, next, undefined, [...past, ...lines])));
+  };
+  const playEpisode = (at: number) => {
+    episode = { at, easy: false };
+    playBeats(EPISODES[at]!.before, fight, isChapterStart(at) ? chapterCard(at) : undefined);
+  };
+  const storyEnd = (now: { at: number; easy: boolean }, state: BattleState): [string, () => void][] => {
+    const list: [string, () => void] = ['이야기 목록', () => { endBattle(); goStory(); }];
+    if (state.winner !== 0) {
+      const again = (easy: boolean) => () => { now.easy = easy; fade(fight); };
+      return [[state.winner === 2 ? '재대결' : '다시 도전', again(now.easy)], ...(now.easy || EPISODES[now.at]!.level === 'easy' ? [] : [['쉬움으로 도전', again(true)] as [string, () => void]]), list];
+    }
+    // 이긴 뒤의 이야기를 보다가 나가도 이긴 것은 남는다.
+    const last = now.at === EPISODES.length - 1;
+    winEpisode(now.at);
+    return [['다음', () => playBeats(EPISODES[now.at]!.after, last ? storyFinale : goStory)], list];
+  };
+  const storyFinale = () => {
+    music.stop();
+    buildStoryEnd(goStory, goTitle);
+    showOnly('finale');
   };
   const finale = () => {
     music.stop();
@@ -187,13 +229,14 @@ function startApp(renderer: THREE.WebGLRenderer): void {
     endBattle();
     fullscreen();
     const now = run;
+    const tale = episode;
     const seed = (Date.now() & 0x7fffffff) | 1;
-    battle = new Battle(renderer, now ? arcadeSetup(now) : setup, settings, controls, sfx, seed, (state) => {
+    battle = new Battle(renderer, now ? arcadeSetup(now) : tale ? episodeSetup(tale.at, tale.easy) : setup, settings, controls, sfx, seed, (state) => {
       controls.release();
       controls.active = false;
       document.body.classList.remove('fighting');
       music.duck(0.5);
-      buildResult(state, now ? arcadeEnd(now, state) : [['다시 붙기', () => fade(fight)], ['기체 바꾸기', () => { endBattle(); goSetup(); }]]);
+      buildResult(state, now ? arcadeEnd(now, state) : tale ? storyEnd(tale, state) : [['다시 붙기', () => fade(fight)], ['기체 바꾸기', () => { endBattle(); goSetup(); }]]);
       showOnly('result');
     }, pause);
     music.duck(1);
@@ -240,9 +283,9 @@ function startApp(renderer: THREE.WebGLRenderer): void {
   addEventListener('resize', resize);
   document.querySelector<HTMLElement>('[data-go=setup]')!.onclick = goSetup;
   document.querySelector<HTMLElement>('[data-go=arcade]')!.onclick = goArcade;
+  document.querySelector<HTMLElement>('[data-go=story]')!.onclick = goStory;
   document.querySelector<HTMLElement>('[data-go=help]')!.onclick = () => openHelp(goTitle);
   document.querySelector<HTMLElement>('[data-go=settings]')!.onclick = () => openSettings(goTitle);
-  document.querySelector<HTMLElement>('[data-go=sounds]')!.onclick = () => openSounds(goTitle);
   resize();
 
   let last = performance.now();
@@ -258,6 +301,7 @@ function startApp(renderer: THREE.WebGLRenderer): void {
   // 개발·자동 확인용: 전투 상태를 읽기만 한다.
   Object.defineProperty(window, '__battle', { get: () => battle?.state ?? null });
   Object.defineProperty(window, '__arcade', { get: () => run });
+  Object.defineProperty(window, '__story', { get: () => episode });
   Object.defineProperty(window, '__talk', { get: () => talk && { index: talk.index } });
   Object.defineProperty(window, '__music', { get: () => music.playing });
   Object.defineProperty(window, '__stage', { get: () => battle?.stage ?? null });

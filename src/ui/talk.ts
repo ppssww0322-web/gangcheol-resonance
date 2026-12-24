@@ -5,7 +5,9 @@ import type { StageId } from '../data/stages';
 import type { ViewOptions } from '../render/battleView';
 import { TalkView } from '../render/talkView';
 
-export interface TalkScene { readonly stage: StageId; readonly cast: readonly string[]; readonly lines: readonly Line[]; /** 져서 무릎을 꿇은 기체. */ readonly fallen?: string }
+export interface TalkScene { readonly stage: StageId; readonly cast: readonly string[]; readonly lines: readonly Line[]; /** 져서 무릎을 꿇은 기체. */ readonly fallen?: string; /** 장이 시작될 때 먼저 보여 주는 제목. */ readonly card?: { readonly small: string; readonly big: string }; /** 같은 편에서 앞서 지나간 대사('지난 대사'에 함께 나온다). */ readonly past?: readonly Line[] }
+/** 장 제목이 떠 있는 시간(초). 누르면 바로 넘어간다. */
+const CARD_TIME = 2.6;
 /** 1초에 나타나는 글자 수. */
 const SPEED = 30;
 /** 쉼표나 마침표 뒤에서 말이 쉬는 시간(초). */
@@ -20,12 +22,14 @@ export class Talk {
   private shown = 0;
   private rest = 0;
   private ended = false;
+  private card: HTMLElement | null = null;
+  private cardTime = CARD_TIME;
   private readonly name: HTMLElement;
   private readonly text: HTMLElement;
   private readonly box: HTMLElement;
   private readonly log: HTMLElement;
 
-  constructor(renderer: THREE.WebGLRenderer, private readonly scene: TalkScene, options: ViewOptions, private readonly onEnd: () => void) {
+  constructor(renderer: THREE.WebGLRenderer, private readonly scene: TalkScene, options: ViewOptions, private readonly onEnd: (skipped: boolean) => void) {
     this.view = new TalkView(renderer, scene.stage, scene.cast, options, scene.fallen ?? null);
     this.root.className = 'talk';
     this.root.innerHTML = `
@@ -40,16 +44,21 @@ export class Talk {
     this.root.onclick = (e) => { if (!(e.target as Element).closest('button, .log')) this.next(); };
     q('.log-open').onclick = () => this.openLog(true);
     q('.log-close').onclick = () => this.openLog(false);
-    q('.skip-all').onclick = () => this.finish();
+    q('.skip-all').onclick = () => this.finish(true);
     addEventListener('keydown', this.onKey);
-    this.next();
+    if (scene.card) {
+      this.card = document.createElement('div');
+      this.card.className = 'chapter-card';
+      this.card.append(Object.assign(document.createElement('i'), { textContent: scene.card.small }), Object.assign(document.createElement('b'), { textContent: scene.card.big }));
+      this.root.append(this.card);
+    } else this.next();
   }
 
   private readonly onKey = (e: KeyboardEvent): void => {
     if (e.repeat) return;
     if (!this.log.hidden) { if (e.code === 'Escape') this.openLog(false); return; }
     if ((e.target as Element | null)?.closest?.('button') && (e.code === 'Enter' || e.code === 'Space')) return;
-    if (e.code === 'Escape') this.finish();
+    if (e.code === 'Escape') this.finish(true);
     else if (NEXT_KEYS.has(e.code)) { e.preventDefault(); this.next(); }
   };
 
@@ -57,7 +66,7 @@ export class Talk {
     this.log.hidden = !open;
     if (!open) { (document.activeElement as HTMLElement | null)?.blur(); return; }
     const list = this.log.querySelector('.scroll')!;
-    list.replaceChildren(...this.scene.lines.slice(0, this.index + 1).map((l) => {
+    list.replaceChildren(...[...(this.scene.past ?? []), ...this.scene.lines.slice(0, this.index + 1)].map((l) => {
       const p = document.createElement('p');
       if (l.who) p.append(Object.assign(document.createElement('b'), { textContent: CHARACTERS[l.who]!.name }));
       p.append(l.text);
@@ -69,6 +78,7 @@ export class Talk {
   /** 글이 다 나오지 않았으면 한 번에 보여 주고, 다 나왔으면 다음 대사로 간다. */
   next(): void {
     if (this.ended) return;
+    if (this.card) { this.card.remove(); this.card = null; }
     const now = this.scene.lines[this.index];
     if (now && this.shown < now.text.length) { this.shown = now.text.length; this.paint(); return; }
     const line = this.scene.lines[++this.index];
@@ -91,13 +101,14 @@ export class Talk {
     this.box.classList.toggle('done', n >= line.text.length);
   }
 
-  private finish(): void {
+  private finish(skipped = false): void {
     if (this.ended) return;
     this.ended = true;
-    this.onEnd();
+    this.onEnd(skipped);
   }
 
   frame(dt: number): void {
+    if (this.card) { this.cardTime -= dt; if (this.cardTime <= 0) this.next(); return; }
     const line = this.scene.lines[this.index];
     const talking = !!line && this.shown < line.text.length;
     if (talking && this.log.hidden) {
