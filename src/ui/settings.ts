@@ -1,0 +1,61 @@
+import type { ButtonName } from '../sim/input';
+import type { Quality } from '../render/battleView';
+
+export type MoveKey = 'up' | 'down' | 'left' | 'right';
+export type Action = MoveKey | Exclude<ButtonName, 'skip'>;
+
+export interface Settings {
+  keys: Record<Action, string>;
+  volume: number;
+  quality: Quality;
+  /** 번쩍임과 흔들림 줄이기. */
+  calm: boolean;
+  /** 터치 조작 크기(%), 진하기(%), 가장자리에서 떨어진 거리(px). */
+  touch: { stick: number; size: number; opacity: number; x: number; y: number };
+}
+
+export const ACTION_NAMES: Record<Action, string> = {
+  up: '앞으로', down: '뒤로', left: '왼쪽', right: '오른쪽',
+  melee: '근접', jump: '점프', shot: '원거리', dash: '코어 대시', guard: '가드', sub: '잔상 회피', charge: '기력 충전',
+  skill1: '스킬 1', skill2: '스킬 2', ult: '필살기', awaken: '각성', assist1: '지원 1', assist2: '지원 2',
+};
+
+export const DEFAULT_SETTINGS: Settings = {
+  keys: {
+    up: 'KeyW', down: 'KeyS', left: 'KeyA', right: 'KeyD',
+    melee: 'KeyJ', jump: 'KeyK', shot: 'KeyL', dash: 'Space', guard: 'KeyI', sub: 'KeyO', charge: 'KeyU',
+    skill1: 'KeyQ', skill2: 'KeyE', ult: 'KeyR', awaken: 'KeyF', assist1: 'KeyG', assist2: 'KeyH',
+  },
+  volume: 70,
+  quality: 'mid',
+  calm: false,
+  touch: { stick: 100, size: 100, opacity: 80, x: 0, y: 0 },
+};
+
+const STORE = 'gangcheol.settings.v1';
+
+export function loadSettings(): Settings {
+  const base = structuredClone(DEFAULT_SETTINGS);
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) base.calm = true;
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORE) ?? '{}') as Partial<Settings>;
+    return { ...base, ...saved, keys: { ...base.keys, ...saved.keys }, touch: { ...base.touch, ...saved.touch } };
+  } catch {
+    return base;
+  }
+}
+
+export function saveSettings(s: Settings): void {
+  try {
+    localStorage.setItem(STORE, JSON.stringify(s));
+  } catch { /* 저장이 막힌 브라우저에서는 이번 접속 동안만 유지된다. */ }
+}
+
+/** 이미 다른 동작이 쓰는 키면 그 동작을 돌려준다. */
+export const keyOwner = (keys: Settings['keys'], code: string, except: Action): Action | undefined =>
+  (Object.keys(keys) as Action[]).find((a) => a !== except && keys[a] === code);
+
+export function keyLabel(code: string): string {
+  const named: Record<string, string> = { Space: '스페이스', ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→', ShiftLeft: '왼쪽 Shift', ShiftRight: '오른쪽 Shift', ControlLeft: '왼쪽 Ctrl', Enter: 'Enter', Tab: 'Tab' };
+  return named[code] ?? code.replace(/^Key|^Digit/, '').replace('Numpad', '숫자패드 ');
+}

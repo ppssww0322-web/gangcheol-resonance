@@ -1,14 +1,145 @@
 import '@fontsource/black-han-sans/korean-400.css';
+import '@fontsource/black-han-sans/latin-400.css';
 import './ui/title.css';
-import { startTitleScene } from './render/titleScene';
+import './ui/game.css';
+import * as THREE from 'three';
+import { Sfx } from './audio/sfx';
+import { Battle, type BattleSetup } from './battle';
+import { CHARACTER_IDS } from './data/characters';
+import { renderPortrait } from './render/battleView';
+import { createTitleScene } from './render/titleScene';
+import { Controls } from './ui/controls';
+import { buildHelp, buildPause, buildResult, buildSettings, buildSetup, showOnly } from './ui/screens';
+import { loadSettings } from './ui/settings';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#stage')!;
+const game = document.querySelector<HTMLElement>('#game')!;
 
 try {
-  startTitleScene(canvas);
+  startApp(new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }));
 } catch (error) {
   // WebGL(브라우저의 3D 기능)을 못 쓰는 기기: 제목은 그대로 두고 안내만 띄운다.
   console.warn('3D 화면을 시작하지 못했습니다.', error);
   canvas.hidden = true;
+  document.querySelector<HTMLElement>('.menu')!.hidden = true;
   document.querySelector<HTMLElement>('#no-webgl')!.hidden = false;
+}
+
+function startApp(renderer: THREE.WebGLRenderer): void {
+  const settings = loadSettings();
+  const sfx = new Sfx();
+  const controls = new Controls(settings);
+  const title = createTitleScene(renderer);
+  const setup: BattleSetup = { mine: 'gangrim', foe: 'yuhwa', level: 'easy' };
+  let battle: Battle | null = null;
+  let portraits: Record<string, string> | null = null;
+  sfx.setVolume(settings.volume);
+  addEventListener('pointerdown', () => sfx.unlock(), true);
+  addEventListener('keydown', () => sfx.unlock(), true);
+  document.addEventListener('click', (e) => { if ((e.target as Element).closest('button')) sfx.ui((e.target as Element).closest('.ink') !== null); });
+
+  const resize = () => {
+    const limit = { low: 1, mid: 1.5, high: 2 }[settings.quality];
+    const ratio = Math.min(devicePixelRatio, limit);
+    renderer.setPixelRatio(ratio);
+    renderer.setSize(innerWidth, innerHeight, false);
+    title.resize(innerWidth, innerHeight, ratio);
+    battle?.resize(innerWidth, innerHeight);
+    if (battle && matchMedia('(orientation: portrait) and (pointer: coarse)').matches) pause();
+  };
+
+  const goTitle = () => showOnly('title');
+  const goSetup = () => {
+    portraits ??= Object.fromEntries(CHARACTER_IDS.map((id) => [id, renderPortrait(renderer, id, false)]));
+    buildSetup(setup, portraits, fight, goTitle);
+    showOnly('setup');
+  };
+  const openSettings = (back: () => void) => {
+    buildSettings(settings, () => {
+      controls.apply(settings);
+      sfx.setVolume(settings.volume);
+      battle?.setOptions(settings);
+      resize();
+    }, back);
+    showOnly('settings');
+  };
+  const openHelp = (back: () => void) => {
+    buildHelp(settings, back);
+    showOnly('help');
+  };
+
+  function endBattle(): void {
+    battle?.dispose();
+    battle = null;
+    controls.active = false;
+    controls.root.remove();
+    document.body.classList.remove('fighting');
+  }
+
+  function fight(): void {
+    endBattle();
+    if (controls.device === 'touch') {
+      // 폰에서는 전체 화면으로 넓게 쓴다. 지원하지 않는 기기(아이폰 등)는 그대로 진행한다.
+      document.documentElement.requestFullscreen?.().then(() => (screen.orientation as { lock?: (o: string) => Promise<void> }).lock?.('landscape')).catch(() => {});
+    }
+    const seed = (Date.now() & 0x7fffffff) | 1;
+    battle = new Battle(renderer, setup, settings, controls, sfx, seed, (state) => {
+      controls.release();
+      controls.active = false;
+      document.body.classList.remove('fighting');
+      buildResult(state, fight, () => { endBattle(); goSetup(); });
+      showOnly('result');
+    }, pause);
+    battle.resize(innerWidth, innerHeight);
+    game.append(battle.hud.root, controls.root);
+    controls.release();
+    controls.active = true;
+    document.body.classList.add('fighting');
+    (document.activeElement as HTMLElement | null)?.blur();
+    showOnly(null);
+  }
+
+  function pause(): void {
+    if (!battle || battle.paused || !controls.active) return;
+    battle.paused = true;
+    controls.release();
+    controls.active = false;
+    document.body.classList.remove('fighting');
+    sfx.charge(false);
+    const menu = () => showOnly('pause');
+    buildPause({
+      resume: () => {
+        battle!.paused = false;
+        controls.active = true;
+        document.body.classList.add('fighting');
+        (document.activeElement as HTMLElement | null)?.blur();
+        showOnly(null);
+      },
+      settings: () => openSettings(menu),
+      help: () => openHelp(menu),
+      quit: () => { endBattle(); goTitle(); },
+    });
+    menu();
+  }
+
+  addEventListener('keydown', (e) => { if (e.code === 'Escape' && battle && !battle.paused) pause(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
+  addEventListener('resize', resize);
+  document.querySelector<HTMLElement>('[data-go=setup]')!.onclick = goSetup;
+  document.querySelector<HTMLElement>('[data-go=help]')!.onclick = () => openHelp(goTitle);
+  document.querySelector<HTMLElement>('[data-go=settings]')!.onclick = () => openSettings(goTitle);
+  resize();
+
+  let last = performance.now();
+  renderer.setAnimationLoop((now) => {
+    const dt = Math.min(0.1, Math.max(0, (now - last) / 1000));
+    last = now;
+    if (battle) battle.frame(dt);
+    else title.render(now);
+    // 화면 확인 스크립트가 "첫 화면이 그려졌는지" 알 수 있게 표시한다.
+    canvas.dataset['ready'] = 'true';
+  });
+  // 개발·자동 확인용: 전투 상태를 읽기만 한다.
+  Object.defineProperty(window, '__battle', { get: () => battle?.state ?? null });
+  Object.defineProperty(window, '__render', { get: () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles }) });
 }

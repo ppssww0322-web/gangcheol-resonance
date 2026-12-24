@@ -39,23 +39,28 @@ h1 {
 
 .intro {
   position: absolute;
-  top: 7vh;
+  top: 6vh;
   left: calc(max(5vw, env(safe-area-inset-left)) + min(21.5vh, 24vw) + 2.5vh);
   writing-mode: vertical-rl;
   text-orientation: upright;
-  font-size: max(14px, 2.4vh);
-  line-height: 1.9;
+  font-size: clamp(12px, 2.4vh, 26px);
+  line-height: 1.8;
   color: var(--ink-soft);
   word-break: keep-all;
 }
 
-.status {
+.menu {
   position: absolute;
-  left: calc(max(5vw, env(safe-area-inset-left)) + min(21.5vh, 24vw) + 3.5vh);
-  bottom: 6vh;
-  font-size: max(13px, 1.9vh);
-  color: var(--ink);
+  left: calc(max(5vw, env(safe-area-inset-left)) + min(21.5vh, 24vw) + 3vh);
+  bottom: 5vh;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  max-width: 46vw;
+  pointer-events: auto;
 }
+.status { width: 100%; font-size: max(12px, 1.7vh); color: var(--ink-soft); }
 
 #no-webgl {
   position: fixed;
