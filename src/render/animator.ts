@@ -64,12 +64,10 @@ export class Animator {
   /** 지금 때리고 있는 부위. 불꽃 높이를 맞추는 데 쓴다. */
   striking: BoneName | null = null;
 
-  private readonly dance: boolean;
   private grounded = true;
   private readonly style: Style;
 
   constructor(readonly model: FighterModel, char: string) {
-    this.dance = char === 'yuhwa';
     this.style = STYLES[char] ?? STYLES['gangrim']!;
     for (const pose of Object.values(POSES) as Pose[]) if (pose.tip) this.reach.set(pose, this.measure(pose, pose.tip));
     this.toward(POSES[this.style.idle], 1);
@@ -245,7 +243,7 @@ export class Animator {
       this.striking = strike.tip ?? null;
     } else {
       // 치고 난 뒤: 때린 팔다리를 먼저 접고, 허리와 골반은 천천히 돌아온다.
-      const back: Pose = { ...POSES[this.dance ? 'idleDance' : 'idle'] };
+      const back: Pose = { ...POSES[this.style.idle] };
       const since = t - last;
       const low = strike.tip?.startsWith('foot') && since < 8 ? (strike.tip === 'footL' ? 'L' : 'R') : null;
       if (low) {
@@ -280,22 +278,27 @@ export class Animator {
 
   private run(speed: number): void {
     // 발을 엇갈리며 상체를 앞으로 숙인다. 어깨는 골반과 반대로 돈다. 보폭은 속도에 비례한다.
-    this.walk += 0.052 + speed * 0.115;
+    const g = this.style.gait;
+    this.walk += (0.052 + speed * 0.115) * g.pace;
     const s = Math.sin(this.walk * Math.PI);
     const c = Math.cos(this.walk * Math.PI);
     const r = 0.35 + speed * 0.65;
-    const open = this.dance ? 26 : 14;
-    // 강림은 주먹을 든 채 어깨로 밀고 들어가고, 유화는 두 팔을 뒤로 흘리며 미끄러지듯 달린다.
-    const flow = this.dance ? speed : 0;
+    const flow = g.flow * speed;
+    const arm = g.arm + 38 * flow;
+    const swing = (g.swing - 32 * flow) * r;
+    const elbow = g.elbow - 34 * r + flow * 62;
+    const open = g.open + flow * 8;
+    const step = 56 * r * g.stride;
+    const lean = speed * g.lean;
     this.toward({
-      hips: [8 + 18 * speed, s * 10 * r, c * 3],
-      spine: [4 + 5 * speed, -s * 10 * r, 0], chest: [4 + 5 * speed, -s * 16 * r, -c * 3],
-      neck: [-6 - 8 * speed, s * 7 * r, 0], head: [-6 - 8 * speed, s * 9 * r, 0],
-      armL: [(this.dance ? 20 + 38 * flow : -4) + s * (50 - 32 * flow) * r, 0, open + flow * 8], foreL: [-58 - 34 * r + flow * 62 + s * 16, 0, 0], handL: [-8 + s * 14, 0, 0],
-      armR: [(this.dance ? 20 + 38 * flow : -4) - s * (50 - 32 * flow) * r, 0, -open - flow * 8], foreR: [-58 - 34 * r + flow * 62 - s * 16, 0, 0], handR: [-8 - s * 14, 0, 0],
-      legL: [-14 - s * 56 * r, 0, 3], shinL: [30 + Math.max(0, c) * 78 * r, 0, 0], footL: [8 - s * 18, 0, 0],
-      legR: [-14 + s * 56 * r, 0, -3], shinR: [30 + Math.max(0, -c) * 78 * r, 0, 0], footR: [8 + s * 18, 0, 0],
-      y: -0.09 + Math.abs(c) * 0.06 * r,
+      hips: [8 + 18 * lean, s * 10 * r, c * 3],
+      spine: [4 + 5 * lean, -s * 10 * r, 0], chest: [4 + 5 * lean, -s * 16 * r, -c * 3],
+      neck: [-6 - 8 * lean, s * 7 * r, 0], head: [-6 - 8 * lean, s * 9 * r, 0],
+      armL: [arm + s * swing, 0, open], foreL: [elbow + s * 16, 0, 0], handL: [-8 + s * 14, 0, 0],
+      armR: [arm - s * swing, 0, -open], foreR: [elbow - s * 16, 0, 0], handR: [-8 - s * 14, 0, 0],
+      legL: [-14 - s * step, 0, 3], shinL: [30 + Math.max(0, c) * 78 * r, 0, 0], footL: [8 - s * 18, 0, 0],
+      legR: [-14 + s * step, 0, -3], shinR: [30 + Math.max(0, -c) * 78 * r, 0, 0], footR: [8 + s * 18, 0, 0],
+      y: -0.09 + Math.abs(c) * g.bounce * r,
     }, 0.42);
   }
 
@@ -337,10 +340,10 @@ export class Animator {
       case 'attack': this.attack(f.move, MOVES[f.move]!, f.t, gap); break;
       case 'dash': this.toward(POSES[f.t < 6 ? 'crouch' : 'dash'], f.t < 6 ? 0.45 : 0.6); break;
       case 'step': {
-        // 뒤로는 백덤블링, 유화의 옆은 재주넘기, 강림의 옆은 한 바퀴 돌며 비켜선다.
+        // 뒤로는 백덤블링, 옆은 기체마다 재주넘기·회전·미끄러지기로 다르다.
         const p = Math.min(1, f.t / STEP_TIME);
         const back = this.way === 'back';
-        const wheel = this.dance && (this.way === 'left' || this.way === 'right');
+        const wheel = this.style.side === 'wheel' && (this.way === 'left' || this.way === 'right');
         const side = this.way === 'right' ? 1 : -1;
         if (back || wheel) {
           this.flipping = true;
@@ -351,7 +354,7 @@ export class Animator {
           this.hop = Math.sin(p * Math.PI) * (back ? 0.55 : 0.2);
           this.toward(POSES[p > 0.85 ? idle : back ? (p < 0.5 ? 'arch' : 'tuck') : 'wheel'], 0.55);
         } else {
-          if (this.way !== 'front') this.spin = (1 - (1 - p) ** 2) * TURN * -side;
+          if (this.way !== 'front' && this.style.side === 'spin') this.spin = (1 - (1 - p) ** 2) * TURN * -side;
           if (p >= 1) this.spin = 0;
           this.toward(POSES[f.t <= STEP_MOVE ? 'slip' : idle], f.t <= STEP_MOVE ? 0.55 : 0.2);
         }
@@ -414,7 +417,7 @@ export class Animator {
         this.flipping = true;
         this.flip -= 0.17;
       }
-    } else if (t < 64) this.toward(POSES[this.dance ? 'idleDance' : 'idle'], 0.2);
+    } else if (t < 64) this.toward(POSES[this.style.idle], 0.2);
     else if (t < 150) this.scene(this.style.awaken, t < 104 ? 0 : t - 88);
     else if (t < 252) {
       const [wind, hit] = u.flurry[beat % u.flurry.length]!;

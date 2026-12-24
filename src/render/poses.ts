@@ -191,20 +191,34 @@ export const MOVE_ANIMATIONS: Readonly<Record<string, MoveAnimation>> = {
 
 /** [이 프레임부터, 자세, 따라가는 빠르기, 도는 바퀴 수] 를 차례로 잇는다. */
 export type Scene = readonly (readonly [from: number, pose: PoseName, k: number, turns?: number])[];
+/** 걸음새. 숫자는 도(각도)이며, 값을 바꾸면 달리는 모습만 달라지고 실제 속도는 characters.ts의 runSpeed가 정한다. */
+export interface Gait {
+  /** 팔을 몸에서 벌리는 정도 / 팔의 기본 앞뒤 위치(양수는 뒤) / 팔꿈치 접힘 / 팔을 흔드는 폭. */
+  readonly open: number; readonly arm: number; readonly elbow: number; readonly swing: number;
+  /** 달릴 때 팔을 뒤로 흘리는 정도(0~1). */
+  readonly flow: number;
+  /** 상체를 숙이는 정도 / 보폭 / 위아래로 들썩이는 높이(m) / 발놀림 빠르기. 1이 보통. */
+  readonly lean: number; readonly stride: number; readonly bounce: number; readonly pace: number;
+}
 export interface Style {
   readonly idle: PoseName; readonly charge: PoseName;
+  readonly gait: Gait;
+  /** 옆 대시: spin 돌며 비켜서기, wheel 옆 재주넘기, slide 낮게 미끄러지기. */
+  readonly side: 'spin' | 'wheel' | 'slide';
   readonly intro: Scene; readonly win: Scene; readonly awaken: Scene;
 }
 /** 기체의 성격이 드러나는 동작. */
 export const STYLES: Readonly<Record<string, Style>> = {
   gangrim: {
-    idle: 'idle', charge: 'charge',
+    idle: 'idle', charge: 'charge', side: 'spin',
+    gait: { open: 14, arm: -4, elbow: -58, swing: 50, flow: 0, lean: 1, stride: 1, bounce: 0.06, pace: 1 },
     intro: [[0, 'kneel', 1], [34, 'charge', 0.12], [58, 'fists', 0.42], [80, 'idle', 0.18]],
     win: [[0, 'charge', 0.12], [22, 'fists', 0.45], [52, 'crouch', 0.16], [66, 'win', 0.34]],
     awaken: [[0, 'crouch', 0.2], [16, 'roar', 0.5]],
   },
   yuhwa: {
-    idle: 'idleDance', charge: 'gather',
+    idle: 'idleDance', charge: 'gather', side: 'wheel',
+    gait: { open: 26, arm: 20, elbow: -58, swing: 50, flow: 1, lean: 1, stride: 1, bounce: 0.06, pace: 1 },
     intro: [[0, 'bud', 1], [26, 'bloom', 0.22, 2], [66, 'curtsy', 0.16], [92, 'idleDance', 0.16]],
     win: [[0, 'bud', 0.14], [22, 'bloom', 0.26, 2], [70, 'winDance', 0.12], [128, 'curtsy', 0.08]],
     awaken: [[0, 'bud', 0.24], [16, 'bloom', 0.4, 1]],
