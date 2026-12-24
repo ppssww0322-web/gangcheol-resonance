@@ -1,0 +1,684 @@
+import * as THREE from 'three';
+import { ASSISTS } from '../data/assists';
+import { M } from '../data/battle';
+import { PROJECTILES } from '../data/moves';
+import type { BattleEvent, BattleState } from '../sim/state';
+import { Animator } from './animator';
+import { createArena } from './arena';
+import { createFighterModel, type FighterModel } from './fighterModel';
+import { Particles, SHAPE } from './particles';
+
+export type Quality = 'low' | 'mid' | 'high';
+export interface ViewOptions { quality: Quality; calm: boolean }
+
+const PAPER = 0xf4f2e8;
+const INK = 0x0b0e10;
+const TAU = Math.PI * 2;
+const rand = (a: number, b: number) => a + Math.random() * (b - a);
+const smooth = (dt: number, speed: number) => 1 - Math.exp(-dt * speed);
+
+interface Actor { model: FighterModel; animator: Animator; at: THREE.Vector3; from: THREE.Vector3; to: THREE.Vector3; yaw: number; toYaw: number; flash: number; glow: number }
+interface Ghost { group: THREE.Group; parts: THREE.Mesh[]; material: THREE.MeshBasicMaterial; life: number }
+interface Chunk { x: number; y: number; z: number; vx: number; vy: number; vz: number; r: number; w: number; life: number; size: number }
+
+/** 전투 상태를 3D로 그린다. 전투 결과에는 아무 영향을 주지 않는다. */
+export class BattleView {
+  readonly scene = new THREE.Scene();
+  readonly camera = new THREE.PerspectiveCamera(48, 1, 0.1, 160);
+  private readonly arena;
+  private readonly particles = new Particles();
+  private readonly actors: [Actor, Actor];
+  private readonly assistModels = new Map<string, Actor>();
+  private readonly shots = new Map<number, THREE.Mesh>();
+  private readonly shields: THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial>[] = [];
+  private readonly ghosts: Ghost[][] = [[], []];
+  private readonly chunks: THREE.InstancedMesh;
+  private chunkList: Chunk[] = [];
+  private readonly sun = new THREE.DirectionalLight(0xfff4e6, 2.5);
+  private state: BattleState;
+  private time = 0;
+  private shake = 0;
+  private punch = 0;
+  private dark = 0;
+  private readonly look = new THREE.Vector3(0, 1, 0);
+  private readonly eye = new THREE.Vector3(0, 3, 9);
+  private camYaw = 0;
+  private cutCamera = -1;
+  private readonly tmp = new THREE.Vector3();
+  private readonly tmp2 = new THREE.Vector3();
+  private readonly back = new THREE.Vector3();
+
+  constructor(private readonly renderer: THREE.WebGLRenderer, state: BattleState, private readonly human: number, private options: ViewOptions) {
+    this.state = state;
+    this.arena = createArena(renderer);
+    this.scene.add(this.arena.group, this.particles.mesh, new THREE.HemisphereLight(0xdfeaf0, 0x6d7674, 1.5), this.sun, this.sun.target);
+    this.sun.shadow.mapSize.set(1024, 1024);
+    const shadow = this.sun.shadow.camera;
+    shadow.left = shadow.bottom = -9;
+    shadow.right = shadow.top = 9;
+    shadow.far = 40;
+    this.sun.shadow.bias = -0.0015;
+    this.sun.shadow.normalBias = 0.03;
+
+    const same = state.fighters[0].char === state.fighters[1].char;
+    this.actors = [this.createActor(state.fighters[0].char, false), this.createActor(state.fighters[1].char, same)];
+    state.fighters.forEach((f, i) => {
+      const a = this.actors[i]!;
+      a.from.set(f.x / M, f.y / M, f.z / M);
+      a.to.copy(a.from);
+      a.at.copy(a.from);
+      a.yaw = a.toYaw = this.yawOf(f.facing);
+      this.placeActor(a);
+      a.model.root.updateMatrixWorld(true);
+      for (const r of a.model.ribbons) r.reset();
+      this.shields.push(this.createShield(a.model.glowColor));
+      this.ghosts[i] = this.createGhosts(a.model);
+    });
+    this.camYaw = (state.fighters[human]!.camYaw / 1024) * TAU;
+
+    this.chunks = new THREE.InstancedMesh(new THREE.TetrahedronGeometry(1), new THREE.MeshToonMaterial({ color: 0x3a4246 }), 70);
+    this.chunks.count = 0;
+    this.chunks.frustumCulled = false;
+    this.scene.add(this.chunks);
+    this.setOptions(options);
+    // 처음 터질 때 끊기지 않도록 셰이더를 미리 준비한다.
+    for (const id of Object.keys(ASSISTS)) this.assistActor(id, 0).model.root.visible = false;
+    renderer.compile(this.scene, this.camera);
+  }
+
+  setOptions(options: ViewOptions): void {
+    this.options = options;
+    const shadows = options.quality !== 'low';
+    this.renderer.shadowMap.enabled = shadows;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.sun.castShadow = shadows;
+  }
+
+  private yawOf(angle: number): number { return Math.PI / 2 - (angle / 1024) * TAU; }
+
+  private createActor(char: string, alternate: boolean): Actor {
+    const model = createFighterModel(char, alternate);
+    this.scene.add(model.root, ...model.ribbons.map((r) => r.mesh));
+    return { model, animator: new Animator(model, char === 'yuhwa'), at: new THREE.Vector3(), from: new THREE.Vector3(), to: new THREE.Vector3(), yaw: 0, toYaw: 0, flash: 0, glow: 0 };
+  }
+
+  private assistActor(id: string, owner: number): Actor {
+    const key = `${id}${owner}`;
+    let a = this.assistModels.get(key);
+    if (!a) {
+      a = this.createActor(id, owner === 1);
+      this.assistModels.set(key, a);
+    }
+    return a;
+  }
+
+  /** 가드할 때 몸을 감싸는 둥근 보호막. 가장자리만 빛나고 육각 무늬가 흐른다. */
+  private createShield(color: THREE.Color) {
+    const mesh = new THREE.Mesh(new THREE.SphereGeometry(1.18, 32, 20), new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false,
+      uniforms: { uColor: { value: color.clone() }, uPower: { value: 1 }, uHit: { value: 0 }, uTime: { value: 0 } },
+      vertexShader: 'varying vec3 vN; varying vec3 vV; varying vec3 vP; void main() { vec4 w = modelMatrix * vec4(position, 1.0); vN = normalize(mat3(modelMatrix) * normal); vV = normalize(cameraPosition - w.xyz); vP = position; gl_Position = projectionMatrix * viewMatrix * w; }',
+      fragmentShader: `uniform vec3 uColor; uniform float uPower, uHit, uTime; varying vec3 vN, vV, vP;
+        void main() {
+          float rim = pow(1.0 - abs(dot(vN, vV)), 2.2);
+          float bands = smoothstep(0.86, 0.95, abs(sin(vP.y * 9.0 + uTime * 3.0))) * 0.25;
+          vec3 c = mix(vec3(1.0, 0.16, 0.12), uColor, smoothstep(0.1, 0.55, uPower));
+          float a = rim * 0.85 + bands * 0.6 + 0.1 + uHit * 0.5;
+          gl_FragColor = vec4(mix(c, vec3(1.0), uHit * 0.6 + rim * 0.25), clamp(a, 0.0, 0.92));
+          #include <colorspace_fragment>
+        }`,
+    }));
+    mesh.visible = false;
+    mesh.renderOrder = 4;
+    this.scene.add(mesh);
+    return mesh;
+  }
+
+  private createGhosts(model: FighterModel): Ghost[] {
+    return Array.from({ length: 4 }, () => {
+      const material = new THREE.MeshBasicMaterial({ color: model.glowColor, transparent: true, depthWrite: false });
+      const group = new THREE.Group();
+      const parts = model.meshes.map((m) => {
+        const copy = new THREE.Mesh(m.geometry, material);
+        copy.matrixAutoUpdate = false;
+        copy.frustumCulled = false;
+        group.add(copy);
+        return copy;
+      });
+      group.visible = false;
+      this.scene.add(group);
+      return { group, parts, material, life: 0 };
+    });
+  }
+
+  private spawnGhost(side: number): void {
+    const ghost = this.ghosts[side]!.reduce((a, b) => (a.life <= b.life ? a : b));
+    const model = this.actors[side]!.model;
+    model.root.updateMatrixWorld(true);
+    model.meshes.forEach((m, i) => ghost.parts[i]!.matrix.copy(m.matrixWorld));
+    ghost.group.visible = true;
+    ghost.life = 1;
+  }
+
+  /** 전투 계산이 한 프레임 진행될 때마다 부른다. */
+  onStep(prev: BattleState, next: BattleState): void {
+    this.state = next;
+    const frozen = prev.hitstop > 0 && next.hitstop < prev.hitstop && !next.cut;
+    next.fighters.forEach((f, i) => {
+      const a = this.actors[i]!;
+      a.from.copy(a.to);
+      a.to.set(f.x / M, f.y / M, f.z / M);
+      if (a.from.distanceToSquared(a.to) > 1.4) a.from.copy(a.to);
+      a.toYaw = this.yawOf(f.facing);
+      if (next.cut) a.animator.tickCutscene(next.cut.t, next.cut.who === i, f.char);
+      else if (!frozen) a.animator.tick(f, next, i);
+      if (f.st === 'dash' && f.t > 5 && f.t % 4 === 0) this.spawnGhost(i);
+      if (f.st === 'dash' && f.t > 5) this.trail(a);
+      if (f.st === 'charge' && f.t > 8) this.chargeAura(a, f.t);
+      if (f.st === 'free' && next.frame % 5 === 0 && Math.abs(f.vx) + Math.abs(f.vz) > 900) this.footLight(a);
+      if (f.awaken > 0 && next.frame % 3 === 0) this.ember(a);
+    });
+    for (const s of next.assists) {
+      const a = this.assistActor(s.id, s.owner);
+      if (s.t <= 1) {
+        a.from.set(s.x / M, 0, s.z / M);
+        a.to.copy(a.from);
+        a.yaw = this.yawOf(s.facing);
+      }
+      a.from.copy(a.to);
+      a.to.set(s.x / M, s.t < 8 ? (8 - s.t) * 0.35 : 0, s.z / M);
+      a.toYaw = this.yawOf(s.facing);
+      if (!frozen) a.animator.tickAssist(s);
+      a.model.root.visible = true;
+    }
+    for (const [key, a] of this.assistModels) {
+      if (!a.model.root.visible || next.assists.some((s) => `${s.id}${s.owner}` === key)) continue;
+      a.model.root.visible = false;
+      this.smoke(a.to, 1);
+    }
+    for (const e of next.events) this.onEvent(e, next);
+  }
+
+  // ── 이펙트 ──
+  private pos(e: BattleEvent, y = 0): THREE.Vector3 { return new THREE.Vector3(e.x / M, e.y / M + y, e.z / M); }
+
+  private kick(shake: number, punch = 0): void {
+    const k = this.options.calm ? 0.2 : 1;
+    this.shake = Math.max(this.shake, shake * k);
+    this.punch = Math.max(this.punch, punch * k);
+  }
+
+  private burst(at: THREE.Vector3, color: number, size: number, sparks: number, dir: THREE.Vector3): void {
+    const calm = this.options.calm;
+    this.particles.add({ at, shape: SHAPE.ink, color: INK, life: 0.2, size: size * 1.15, grow: 1.5, alpha: 0.8 });
+    this.particles.add({ at, shape: SHAPE.burst, color, life: 0.13, size: size * 1.25, grow: 1.35, alpha: calm ? 0.55 : 1 });
+    this.particles.add({ at, shape: SHAPE.glow, color, life: 0.2, size: size * 1.6, add: 0.9, alpha: calm ? 0.25 : 0.7 });
+    for (let i = 0; i < sparks; i++) {
+      const v = new THREE.Vector3(rand(-1, 1), rand(-0.4, 1.1), rand(-1, 1)).normalize().multiplyScalar(rand(3, 11) * (0.6 + size * 0.4)).addScaledVector(dir, rand(2, 8));
+      this.particles.add({ at, shape: SHAPE.streak, color: i % 3 ? color : PAPER, life: rand(0.16, 0.42), size: rand(0.018, 0.04) * (0.7 + size * 0.4), stretch: rand(6, 13), v, drag: 4, gravity: 11, add: 0.35 });
+    }
+  }
+
+  private smoke(at: THREE.Vector3, size: number): void {
+    for (let i = 0; i < 9; i++) {
+      this.particles.add({ at: { x: at.x + rand(-0.3, 0.3), y: at.y + rand(0.2, 1.7), z: at.z + rand(-0.3, 0.3) }, shape: SHAPE.ink, color: i % 3 ? INK : 0x55636a, life: rand(0.25, 0.5), size: rand(0.3, 0.6) * size, grow: 1.9, v: { x: rand(-2, 2), y: rand(0, 2), z: rand(-2, 2) }, drag: 4, alpha: 0.85 });
+    }
+  }
+
+  private ring(at: THREE.Vector3, color: number, size: number, flat: boolean, life = 0.35): void {
+    this.particles.add({ at, shape: SHAPE.ring, color, life, size: size * 0.25, grow: 4, flat, alpha: 0.95 });
+  }
+
+  private debris(at: THREE.Vector3, count: number, power: number): void {
+    for (let i = 0; i < count; i++) {
+      if (this.chunkList.length >= 70) this.chunkList.shift();
+      this.chunkList.push({ x: at.x + rand(-0.4, 0.4), y: at.y + 0.1, z: at.z + rand(-0.4, 0.4), vx: rand(-1, 1) * power, vy: rand(0.6, 1.5) * power, vz: rand(-1, 1) * power, r: rand(0, 6), w: rand(-14, 14), life: rand(0.6, 1.1), size: rand(0.03, 0.1) });
+    }
+  }
+
+  private crack(at: THREE.Vector3, size: number): void {
+    const p = { x: at.x, y: 0.02 + Math.random() * 0.01, z: at.z };
+    this.particles.add({ at: p, shape: SHAPE.crack, color: INK, life: 3.2, size, flat: true, alpha: 0.9 });
+    this.ring(new THREE.Vector3(at.x, 0.05, at.z), PAPER, size * 1.3, true, 0.4);
+    for (let i = 0; i < 8; i++) {
+      const a = rand(0, TAU);
+      this.particles.add({ at: p, shape: SHAPE.ink, color: 0x8d9694, life: rand(0.4, 0.8), size: rand(0.25, 0.5) * size * 0.5, grow: 2.2, v: { x: Math.cos(a) * 4, y: rand(0.4, 1.6), z: Math.sin(a) * 4 }, drag: 4, alpha: 0.6 });
+    }
+    this.debris(at, Math.round(6 * size), 3.4);
+  }
+
+  private trail(a: Actor): void {
+    const color = a.model.glowColor.getHex();
+    const v = this.tmp.copy(a.to).sub(a.from).multiplyScalar(-12);
+    for (let i = 0; i < 3; i++) {
+      this.particles.add({ at: { x: a.to.x + rand(-0.35, 0.35), y: a.to.y + rand(0.1, 1.6), z: a.to.z + rand(-0.35, 0.35) }, shape: SHAPE.streak, color, life: 0.26, size: rand(0.02, 0.05), stretch: 22, v: { x: v.x, y: v.y, z: v.z }, add: 0.4 });
+    }
+    this.particles.add({ at: { x: a.to.x, y: a.to.y + 0.9, z: a.to.z }, shape: SHAPE.glow, color, life: 0.22, size: 0.75, grow: 0.3, add: 0.6, alpha: 0.6 });
+  }
+
+  private footLight(a: Actor): void {
+    this.particles.add({ at: { x: a.to.x, y: 0.03, z: a.to.z }, shape: SHAPE.glow, color: a.model.glowColor.getHex(), life: 0.4, size: 0.34, grow: 0.4, flat: true, add: 0.3, alpha: 0.75 });
+  }
+
+  private ember(a: Actor): void {
+    this.particles.add({ at: { x: a.to.x + rand(-0.4, 0.4), y: a.to.y + rand(0, 1.6), z: a.to.z + rand(-0.4, 0.4) }, shape: SHAPE.streak, color: a.model.glowColor.getHex(), life: 0.45, size: 0.028, stretch: 7, v: { x: 0, y: rand(1.5, 3.5), z: 0 }, add: 0.4 });
+  }
+
+  private chargeAura(a: Actor, t: number): void {
+    const color = a.model.glowColor.getHex();
+    const angle = t * 0.42;
+    for (const o of [0, Math.PI]) {
+      const r = 0.95 - ((t * 0.03) % 0.4);
+      this.particles.add({ at: { x: a.to.x + Math.cos(angle + o) * r, y: 0.1 + ((t * 0.045) % 1.5), z: a.to.z + Math.sin(angle + o) * r }, shape: SHAPE.streak, color, life: 0.3, size: 0.045, stretch: 6, v: { x: -Math.sin(angle + o) * 4, y: 1.3, z: Math.cos(angle + o) * 4 }, add: 0.35 });
+    }
+    if (t % 3 === 0) this.particles.add({ at: { x: a.to.x + rand(-0.9, 0.9), y: 0.1, z: a.to.z + rand(-0.9, 0.9) }, shape: SHAPE.ink, color: 0x9aa5a2, life: 0.6, size: 0.12, v: { x: 0, y: rand(1, 2.6), z: 0 }, alpha: 0.5 });
+    if (t % 16 === 0) this.ring(new THREE.Vector3(a.to.x, 0.05, a.to.z), color, 1.6, true, 0.45);
+  }
+
+  private onEvent(e: BattleEvent, s: BattleState): void {
+    const actor = this.actors[e.who === 1 ? 1 : 0];
+    const color = actor.model.glowColor.getHex();
+    const dir = new THREE.Vector3(Math.cos((e.yaw / 1024) * TAU), 0, Math.sin((e.yaw / 1024) * TAU));
+    switch (e.k) {
+      case 'hit': {
+        const heavy = e.n >= 9;
+        const at = this.pos(e).addScaledVector(dir, -0.25).add(new THREE.Vector3(rand(-0.12, 0.12), rand(-0.15, 0.25), rand(-0.12, 0.12)));
+        this.burst(at, color, heavy ? 1.15 : e.n >= 5 ? 0.72 : 0.5, heavy ? 26 : 11, dir);
+        this.actors[1 - e.who]!.flash = heavy ? 0.9 : 0.5;
+        if (heavy) {
+          this.kick(0.16 + e.n * 0.009, 1);
+          this.ring(at, PAPER, 1.5, false, 0.28);
+          this.debris(at, 7, 3.6);
+          if (e.id === 'slam' || e.y / M < 1.8) this.crack(at, 1.3);
+        } else this.kick(0.03 + e.n * 0.007, 0.15);
+        break;
+      }
+      case 'guard': {
+        const at = this.pos(e).addScaledVector(dir, -0.9);
+        this.shields[e.who]!.material.uniforms['uHit']!.value = 1;
+        this.ring(at, color, 0.8, false, 0.22);
+        for (let i = 0; i < 6; i++) this.particles.add({ at, shape: SHAPE.streak, color: PAPER, life: 0.2, size: 0.025, stretch: 7, v: { x: rand(-5, 5), y: rand(-2, 5), z: rand(-5, 5) }, drag: 4 });
+        this.kick(0.04);
+        break;
+      }
+      case 'break':
+        this.burst(this.pos(e), 0xff2d22, 1.7, 30, dir);
+        this.ring(this.pos(e), 0xff2d22, 2.6, false, 0.45);
+        this.kick(0.3, 1);
+        break;
+      case 'wall': {
+        const at = this.pos(e, 1).addScaledVector(dir, 0.5);
+        for (let i = 0; i < 3; i++) this.ring(at, i ? 0x2fe0c8 : PAPER, 1.6 + i * 1.1, false, 0.3 + i * 0.14);
+        this.burst(at, 0x2fe0c8, 1.1, 16, dir.clone().negate());
+        this.debris(at, 10, 4);
+        this.kick(0.3, 0.7);
+        break;
+      }
+      case 'land':
+        if (e.n === 2) { this.crack(this.pos(e), 1.6); this.kick(0.2); }
+        else if (e.n === 1) { this.crack(this.pos(e), 0.8); this.kick(0.07); }
+        else this.particles.add({ at: this.pos(e, 0.05), shape: SHAPE.ring, color: PAPER, life: 0.25, size: 0.3, grow: 3, flat: true, alpha: 0.5 });
+        break;
+      case 'dash':
+        this.ring(this.pos(e, 0.06), color, 1.6, true, 0.3);
+        this.ring(this.pos(e, 0.9), color, 1.2, false, 0.25);
+        break;
+      case 'clash':
+        this.burst(this.pos(e, 1), PAPER, 1.6, 36, dir.set(0, 0, 0));
+        this.ring(this.pos(e, 1), PAPER, 3, false);
+        this.kick(0.26, 1);
+        break;
+      case 'sub':
+        this.smoke(this.pos(e), 1.1);
+        if (e.n === 0) this.debris(this.pos(e, 0.8), 8, 2.6);
+        else this.ring(this.pos(e, 0.9), color, 1.3, false, 0.25);
+        break;
+      case 'jump':
+        this.ring(this.pos(e, e.n === 2 ? 0 : 0.05), e.n === 2 ? color : PAPER, 1, true, 0.25);
+        break;
+      case 'shot': this.particles.add({ at: this.pos(e, 1.2).addScaledVector(dir, 0.9), shape: SHAPE.burst, color, life: 0.1, size: e.n ? 0.8 : 0.35 }); break;
+      case 'skill':
+        this.ring(this.pos(e, 0.9), color, 1.9, false, 0.3);
+        this.particles.add({ at: this.pos(e, 1), shape: SHAPE.glow, color, life: 0.35, size: 1.7, add: 0.8, alpha: this.options.calm ? 0.25 : 0.6 });
+        this.kick(0.05);
+        break;
+      case 'awaken':
+        for (let i = 0; i < 4; i++) this.ring(this.pos(e, 0.06 + i * 0.5), color, 2 + i, i % 2 === 0, 0.4 + i * 0.12);
+        this.burst(this.pos(e, 1), color, 1.8, 40, dir.set(0, 0, 0));
+        this.crack(this.pos(e), 2);
+        this.kick(0.3, 1);
+        break;
+      case 'assist': this.smoke(this.pos(e), 0.9); break;
+      case 'fizzle': this.particles.add({ at: this.pos(e), shape: SHAPE.ink, color: INK, life: 0.2, size: 0.3, grow: 1.6 }); break;
+      case 'cutHit': {
+        const last = e.n > 1000;
+        const at = this.pos(e, rand(0.8, 1.5)).addScaledVector(dir, -0.2);
+        this.burst(at, color, last ? 2.6 : 0.9, last ? 60 : 16, dir);
+        this.actors[1 - e.who]!.flash = 0.8;
+        this.kick(last ? 0.5 : 0.12, last ? 1 : 0.3);
+        if (last) {
+          this.crack(this.pos(e), 3);
+          for (let i = 0; i < 4; i++) this.ring(at, i % 2 ? color : PAPER, 2.5 + i * 1.6, false, 0.35 + i * 0.13);
+          this.debris(this.pos(e), 24, 6);
+        }
+        break;
+      }
+      case 'ko': this.kick(0.35, 1); break;
+      default: void s;
+    }
+  }
+
+  // ── 매 화면 프레임 ──
+  private showActor(a: Actor, on: boolean): void {
+    a.model.root.visible = on;
+    for (const r of a.model.ribbons) r.mesh.visible = on;
+  }
+
+  private placeActor(a: Actor): void {
+    a.model.root.position.copy(a.at);
+    a.model.root.rotation.y = a.yaw;
+  }
+
+  render(alpha: number, dt: number): void {
+    this.time += dt;
+    const s = this.state;
+    const slow = s.slow > 0 ? 0.35 : 1;
+    const stop = s.hitstop > 0 && !s.cut;
+    const fxDt = dt * slow * (stop ? 0.35 : 1);
+
+    const all: Actor[] = [...this.actors];
+    for (const a of this.assistModels.values()) if (a.model.root.visible) all.push(a);
+    for (const a of all) {
+      a.at.lerpVectors(a.from, a.to, alpha);
+      const turn = Math.atan2(Math.sin(a.toYaw - a.yaw), Math.cos(a.toYaw - a.yaw));
+      a.yaw += turn * smooth(dt, 26);
+      this.placeActor(a);
+      a.flash = Math.max(0, a.flash - dt * 7);
+    }
+    s.fighters.forEach((f, i) => {
+      const a = this.actors[i]!;
+      // 히트스톱 동안 맞은 쪽이 부르르 떤다.
+      if (stop && (f.st === 'stun' || f.st === 'launched' || f.st === 'break')) {
+        const n = Math.min(1, s.hitstop / 10) * 0.07;
+        a.model.root.position.x += Math.sin(this.time * 130) * n;
+        a.model.root.position.z += Math.cos(this.time * 117) * n;
+      }
+      a.glow += ((f.awaken > 0 ? 1 : 0) - a.glow) * smooth(dt, 6);
+      a.model.setAwaken(a.glow, this.time);
+      a.model.setFlash(this.options.calm ? a.flash * 0.35 : a.flash);
+      const shield = this.shields[i]!;
+      shield.visible = f.st === 'guard' && !s.cut;
+      if (shield.visible) {
+        shield.position.set(a.at.x, a.at.y + 0.95, a.at.z);
+        const u = shield.material.uniforms;
+        u['uPower']!.value = f.guard / 1000;
+        u['uHit']!.value *= 1 - smooth(dt, 10);
+        u['uTime']!.value = this.time;
+      }
+      for (const g of this.ghosts[i]!) {
+        if (g.life <= 0) continue;
+        g.life -= dt * 4.2;
+        g.material.opacity = Math.max(0, g.life) * 0.4;
+        if (g.life <= 0) g.group.visible = false;
+      }
+    });
+    for (const a of all) {
+      this.back.set(-Math.sin(a.yaw), 0, -Math.cos(a.yaw));
+      a.model.root.updateMatrixWorld(true);
+      for (const r of a.model.ribbons) r.update(fxDt, this.back);
+    }
+    for (const a of this.assistModels.values()) for (const r of a.model.ribbons) r.mesh.visible = a.model.root.visible;
+    this.syncShots(alpha, fxDt);
+    this.updateChunks(fxDt);
+    this.particles.update(fxDt);
+
+    this.dark += ((s.cut && s.cut.t < 318 ? 1 : 0) - this.dark) * smooth(dt, s.cut ? 9 : 5);
+    this.arena.setDark(this.dark);
+    this.moveCamera(dt);
+    const mid = this.tmp.addVectors(this.actors[0].at, this.actors[1].at).multiplyScalar(0.5);
+    this.sun.target.position.set(mid.x, 0, mid.z);
+    this.sun.position.set(mid.x - 7, 15, mid.z + 5);
+    this.renderer.render(this.scene, this.camera);
+  }
+
+  private syncShots(alpha: number, dt: number): void {
+    const live = new Set<number>();
+    for (const p of this.state.projectiles) {
+      live.add(p.id);
+      const kind = PROJECTILES[p.kind]!;
+      const color = this.actors[p.owner as 0 | 1].model.glowColor;
+      let mesh = this.shots.get(p.id);
+      const at = this.tmp.set(p.x / M, p.y / M, p.z / M);
+      if (!mesh) {
+        const r = kind.radius / M;
+        mesh = new THREE.Mesh(p.kind === 'g_wave' ? new THREE.IcosahedronGeometry(r * 0.62, 1) : new THREE.OctahedronGeometry(r * 0.6, 0).scale(0.55, 0.8, p.kind === 'g_bolt' ? 1.6 : 2.6), new THREE.MeshBasicMaterial({ color: new THREE.Color(PAPER).lerp(color, 0.35) }));
+        mesh.position.copy(at);
+        this.scene.add(mesh);
+        this.shots.set(p.id, mesh);
+      }
+      mesh.position.lerp(at, Math.max(0.5, alpha));
+      mesh.rotation.set(0, this.yawOf(p.yaw), kind.small ? 0 : this.time * 9);
+      if (dt > 0) {
+        const r = kind.radius / M;
+        this.particles.add({ at: mesh.position, shape: SHAPE.glow, color: color.getHex(), life: kind.small ? 0.16 : 0.3, size: r * (kind.small ? 1.3 : 1.7), grow: 0.3, add: 0.45, alpha: 0.75 });
+        if (!kind.small) this.particles.add({ at: { x: mesh.position.x + rand(-r, r) * 0.6, y: mesh.position.y + rand(-r, r) * 0.6, z: mesh.position.z + rand(-r, r) * 0.6 }, shape: SHAPE.ink, color: INK, life: 0.28, size: r * 0.4, grow: 0.4, alpha: 0.7 });
+      }
+    }
+    for (const [id, mesh] of this.shots) {
+      if (live.has(id)) continue;
+      this.scene.remove(mesh);
+      mesh.geometry.dispose();
+      (mesh.material as THREE.Material).dispose();
+      this.shots.delete(id);
+    }
+  }
+
+  private updateChunks(dt: number): void {
+    const m = new THREE.Matrix4();
+    const q = new THREE.Quaternion();
+    const e = new THREE.Euler();
+    let n = 0;
+    this.chunkList = this.chunkList.filter((c) => {
+      c.life -= dt;
+      if (c.life <= 0) return false;
+      c.vy -= 15 * dt;
+      c.x += c.vx * dt;
+      c.y += c.vy * dt;
+      c.z += c.vz * dt;
+      if (c.y < 0.03) { c.y = 0.03; c.vy *= -0.4; c.vx *= 0.7; c.vz *= 0.7; }
+      c.r += c.w * dt;
+      m.compose(this.tmp.set(c.x, c.y, c.z), q.setFromEuler(e.set(c.r, c.r * 0.7, 0)), this.tmp2.setScalar(c.size * Math.min(1, c.life * 4)));
+      this.chunks.setMatrixAt(n++, m);
+      return true;
+    });
+    this.chunks.count = n;
+    this.chunks.instanceMatrix.needsUpdate = true;
+  }
+
+  private moveCamera(dt: number): void {
+    const s = this.state;
+    let snap = false;
+    let fov = 48;
+    if (s.cut) snap = this.cutsceneCamera(s.cut.who, s.cut.t);
+    else {
+      if (this.cutCamera !== -1) {
+        this.cutCamera = -1;
+        snap = true;
+        for (const a of this.actors) this.showActor(a, true);
+      }
+      const me = this.actors[this.human as 0 | 1].at;
+      const foe = this.actors[(1 - this.human) as 0 | 1].at;
+      const want = (s.fighters[this.human]!.camYaw / 1024) * TAU;
+      this.camYaw += Math.atan2(Math.sin(want - this.camYaw), Math.cos(want - this.camYaw)) * smooth(dt, 14);
+      const gap = Math.hypot(foe.x - me.x, foe.z - me.z);
+      const lift = Math.max(me.y, foe.y);
+      const near = Math.max(0, 1 - Math.max(0, gap - 1.2) / 8);
+      // 내 로봇의 등 뒤. 가까울수록 옆으로 비켜서 두 기체가 겹치지 않게 한다.
+      const swing = this.camYaw + Math.PI - (0.24 + near * 0.5);
+      const distance = 3.7 + gap * 0.1 + near * 0.5 + lift * 0.5;
+      const tx = me.x + (foe.x - me.x) * (0.28 + near * 0.2);
+      const tz = me.z + (foe.z - me.z) * (0.28 + near * 0.2);
+      const eyeX = me.x + (foe.x - me.x) * near * 0.4 + Math.cos(swing) * distance;
+      const eyeZ = me.z + (foe.z - me.z) * near * 0.4 + Math.sin(swing) * distance;
+      const eyeY = 1.75 + gap * 0.055 + me.y * 0.55 + (lift - me.y) * 0.12;
+      const lookY = 1.02 + (me.y + foe.y) * 0.42;
+      const intro = s.phase === 'intro' ? s.phaseT / 130 : 0;
+      if (intro > 0) {
+        // 시작 연출: 두 기체 사이를 돌아 등 뒤로 들어온다.
+        const a = this.camYaw + Math.PI - 0.4 + intro * intro * 2.2;
+        const d = distance + intro * 3;
+        this.tmp.set(tx + Math.cos(a) * d, eyeY + intro * 1.2, tz + Math.sin(a) * d);
+      } else if (s.phase === 'over' && s.winner < 2 && s.slow === 0) {
+        const w = this.actors[s.winner as 0 | 1];
+        const a = w.yaw;
+        this.tmp.set(w.at.x + Math.sin(a - 0.45) * 3.3, 1.25, w.at.z + Math.cos(a - 0.45) * 3.3);
+        // 왼쪽 결과 창에 가리지 않도록 승자를 화면 오른쪽에 둔다.
+        this.tmp2.set(w.at.x + Math.sin(a - 0.45 - Math.PI / 2) * 0.8, 1.15, w.at.z + Math.cos(a - 0.45 - Math.PI / 2) * 0.8);
+        this.eye.lerp(this.tmp, smooth(dt, 3));
+        this.look.lerp(this.tmp2, smooth(dt, 4));
+        this.finishCamera(dt, 44);
+        return;
+      } else this.tmp.set(eyeX, eyeY, eyeZ);
+      this.tmp2.set(tx, lookY, tz);
+      const k = snap ? 1 : smooth(dt, 11);
+      this.eye.lerp(this.tmp, k);
+      this.look.lerp(this.tmp2, k);
+      const f = s.fighters[this.human]!;
+      if (f.st === 'dash' && f.t > 5) fov = 58;
+    }
+    this.finishCamera(dt, fov);
+  }
+
+  /** 눈 클로즈업 → 힘 모으기 → 연타 → 결정타. 장면이 바뀌면 true. */
+  private cutsceneCamera(who: number, t: number): boolean {
+    const a = this.actors[who as 0 | 1];
+    const v = this.actors[(1 - who) as 0 | 1];
+    const f = this.tmp.set(Math.sin(a.toYaw), 0, Math.cos(a.toYaw)).clone();
+    const r = new THREE.Vector3(-f.z, 0, f.x);
+    const h = a.model.scale;
+    const shot = t < 64 ? 0 : t < 150 ? 1 : t < 204 ? 2 : t < 252 ? 3 : t < 312 ? 4 : 5;
+    const at = a.at;
+    const eye = this.eye;
+    const look = this.look;
+    if (shot === 0) {
+      a.model.bones.head.getWorldPosition(look);
+      look.y += 0.14 * h;
+      eye.copy(look).addScaledVector(f, 0.95 - t * 0.0045).addScaledVector(r, 0.28 - t * 0.003);
+      eye.y -= 0.03;
+    } else if (shot === 1) {
+      const p = (t - 64) / 86;
+      const g = 0.7 + p * 1.1;
+      eye.copy(at).addScaledVector(f, Math.cos(g) * 2.7).addScaledVector(r, Math.sin(g) * 2.7);
+      eye.y = at.y + 0.45 + p * 0.5;
+      look.set(at.x, at.y + 1.05 * h, at.z);
+      const color = a.model.glowColor.getHex();
+      for (let i = 0; i < 2; i++) {
+        const n = rand(0, TAU);
+        const d = rand(1.6, 3);
+        const y = rand(0.1, 2.2);
+        this.particles.add({ at: { x: at.x + Math.cos(n) * d, y, z: at.z + Math.sin(n) * d }, shape: SHAPE.streak, color, life: 0.3, size: 0.03, stretch: 14, v: { x: -Math.cos(n) * d * 3.2, y: (1.1 - y) * 3, z: -Math.sin(n) * d * 3.2 }, add: 0.6 });
+      }
+    } else if (shot === 2 || shot === 3) {
+      const mid = this.tmp2.addVectors(at, v.at).multiplyScalar(0.5);
+      const side = shot === 2 ? 1 : -1;
+      eye.copy(mid).addScaledVector(r, side * (3 - (t % 50) * 0.008)).addScaledVector(f, side * 0.9);
+      eye.y = shot === 2 ? 1.25 : 0.7;
+      look.set(mid.x, 1.12, mid.z);
+    } else if (shot === 4) {
+      a.model.bones.head.getWorldPosition(look);
+      look.y -= 0.12;
+      eye.copy(at).addScaledVector(f, 1.9 - (t - 252) * 0.006).addScaledVector(r, -0.75);
+      eye.y = at.y + 1.1 * h;
+    } else {
+      const p = Math.min(1, (t - 312) / 80);
+      const mid = this.tmp2.addVectors(at, v.at).multiplyScalar(0.5);
+      eye.copy(mid).addScaledVector(r, 3.4 + p * 1.6).addScaledVector(f, -1.4 - p);
+      eye.y = 1 + p * 0.9;
+      look.set(mid.x, 1.1, mid.z);
+    }
+    // 공격자만 비추는 장면에서는 맞는 쪽이 카메라를 가리지 않게 숨긴다.
+    this.showActor(v, shot === 2 || shot === 3 || shot === 5);
+    const changed = shot !== this.cutCamera;
+    this.cutCamera = shot;
+    return changed;
+  }
+
+  private finishCamera(dt: number, fov: number): void {
+    const cam = this.camera;
+    this.shake *= 1 - smooth(dt, 9);
+    this.punch *= 1 - smooth(dt, 10);
+    cam.position.copy(this.eye);
+    if (cam.position.y < 0.25) cam.position.y = 0.25;
+    cam.lookAt(this.look);
+    const n = this.shake;
+    cam.position.x += Math.sin(this.time * 71) * n * 0.5;
+    cam.position.y += Math.sin(this.time * 93 + 1) * n * 0.6;
+    cam.rotateZ(Math.sin(this.time * 61) * n * 0.05);
+    cam.fov += (fov - cam.fov) * smooth(dt, 9);
+    const base = cam.fov;
+    cam.fov = base - this.punch * 6;
+    cam.updateProjectionMatrix();
+    cam.fov = base;
+  }
+
+  resize(width: number, height: number): void {
+    this.camera.aspect = width / height;
+    this.camera.updateProjectionMatrix();
+  }
+
+  /** 콤보 숫자를 띄울 화면 위치(0~1). */
+  screenOf(side: number): { x: number; y: number } {
+    const a = this.actors[side as 0 | 1].at;
+    this.tmp.set(a.x, a.y + 1.75, a.z).project(this.camera);
+    return { x: this.tmp.x * 0.5 + 0.5, y: 0.5 - this.tmp.y * 0.5 };
+  }
+
+  dispose(): void {
+    this.arena.dispose();
+    for (const a of [...this.actors, ...this.assistModels.values()]) a.model.dispose();
+    for (const m of this.shots.values()) { m.geometry.dispose(); (m.material as THREE.Material).dispose(); }
+    for (const m of this.shields) { m.geometry.dispose(); m.material.dispose(); }
+    for (const list of this.ghosts) for (const g of list) g.material.dispose();
+    this.particles.mesh.geometry.dispose();
+    (this.particles.mesh.material as THREE.Material).dispose();
+    this.chunks.dispose();
+    this.chunks.geometry.dispose();
+    (this.chunks.material as THREE.Material).dispose();
+    this.sun.dispose();
+  }
+}
+
+/** 체력바 옆 초상화. 실제 모델의 머리를 한 번 찍어 그림으로 쓴다. */
+export function renderPortrait(renderer: THREE.WebGLRenderer, char: string, alternate: boolean): string {
+  const size = 192;
+  const model = createFighterModel(char, alternate);
+  const scene = new THREE.Scene();
+  scene.add(model.root, new THREE.HemisphereLight(0xdfeaf0, 0x6d7674, 1.5));
+  const sun = new THREE.DirectionalLight(0xfff4e6, 2.5);
+  sun.position.set(-3, 4, 4);
+  scene.add(sun);
+  const camera = new THREE.PerspectiveCamera(26, 1, 0.1, 10);
+  const y = 1.68 * model.scale;
+  camera.position.set(0.62, y + 0.06, 1.35);
+  camera.lookAt(0, y, 0);
+  const target = new THREE.WebGLRenderTarget(size, size, { samples: 4 });
+  target.texture.colorSpace = THREE.SRGBColorSpace;
+  const old = renderer.getClearAlpha();
+  renderer.setClearAlpha(0);
+  renderer.setRenderTarget(target);
+  renderer.clear();
+  renderer.render(scene, camera);
+  const pixels = new Uint8Array(size * size * 4);
+  renderer.readRenderTargetPixels(target, 0, 0, size, size, pixels);
+  renderer.setRenderTarget(null);
+  renderer.setClearAlpha(old);
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const context = canvas.getContext('2d')!;
+  const image = context.createImageData(size, size);
+  for (let row = 0; row < size; row++) image.data.set(pixels.subarray((size - 1 - row) * size * 4, (size - row) * size * 4), row * size * 4);
+  context.putImageData(image, 0, 0);
+  target.dispose();
+  model.dispose();
+  return canvas.toDataURL();
+}
