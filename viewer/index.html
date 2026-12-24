@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#d5d8d3" />
+    <title>강철공명 기체 보기</title>
+    <link rel="icon" href="../favicon.svg" type="image/svg+xml" />
+  </head>
+  <body>
+    <canvas id="view" aria-label="기체 3D 모델"></canvas>
+    <header>
+      <a href="../">타이틀로</a>
+      <h1 id="name"></h1>
+      <p id="info"></p>
+    </header>
+    <nav id="fighters" aria-label="기체"></nav>
+    <section id="motions" aria-label="동작"></section>
+    <section id="options" aria-label="보기 설정"></section>
+    <p id="notice" role="status" hidden></p>
+    <script type="module" src="/src/viewer/main.ts"></script>
+  </body>
+</html>
