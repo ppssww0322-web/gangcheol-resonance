@@ -2,9 +2,9 @@ import { ASSISTS } from '../data/assists';
 import * as B from '../data/battle';
 import { CHARACTERS } from '../data/characters';
 import { DASH_HIT, MOVES, PROJECTILES } from '../data/moves';
-import type { Character, Hit, Move } from '../data/types';
+import type { Character, Hit, Move, RouteKey } from '../data/types';
 import { angleOf, clamp, cos, div, length, ONE, sin, turnDiff, turnToward } from './fixed';
-import { BTN, buttonsOf, dirOf, powerOf } from './input';
+import { BTN, buttonsOf, dirOf, packInput, powerOf } from './input';
 import { type BattleEvent, type BattleState, cloneState, type Fighter, type FighterState } from './state';
 
 const M = B.M;
@@ -17,8 +17,8 @@ const charOf = (f: Fighter): Character => CHARACTERS[f.char]!;
 const moveOf = (f: Fighter): Move => MOVES[f.move]!;
 const isHurt = (f: Fighter) => f.st === 'stun' || f.st === 'launched' || f.st === 'break';
 
-function emit(s: BattleState, k: BattleEvent['k'], who: number, p: { x: number; y: number; z: number }, n = 0, id = '', yaw = 0) {
-  s.events.push({ k, who, x: p.x, y: p.y, z: p.z, yaw, n, id });
+function emit(s: BattleState, k: BattleEvent['k'], who: number, p: { x: number; y: number; z: number }, n = 0, id = '', yaw = 0, by = '') {
+  s.events.push({ k, who, x: p.x, y: p.y, z: p.z, yaw, n, id, by });
 }
 
 function setState(f: Fighter, st: FighterState): void {
@@ -69,7 +69,7 @@ export function step(prev: BattleState, in1: number, in2: number): BattleState {
   for (let i = 0; i < 2; i++) {
     const f = s.fighters[i]!;
     tickGauges(s, f);
-    if (!trySubstitute(s, i)) control(s, i, inputs[i]!);
+    if (!trySubstitute(s, i) && !tryEscape(s, i, inputs[i]!)) control(s, i, inputs[i]!);
   }
   for (let i = 0; i < 2; i++) moveBody(s, i);
   pushApart(a, b);
@@ -102,10 +102,12 @@ function readButtons(f: Fighter, input: number): void {
     f.buf = top;
     f.bufT = BUFFER;
   }
+  // 멈칫하는 동안 눌렀다 떼도 방향이 사라지지 않게 대시를 누른 순간의 방향을 기억한다.
+  if (pressed & BTN.dash) f.dashIn = packInput(0, dirOf(input), powerOf(input));
   if (pressed & BTN.melee) {
     // 연타 순간의 방향을 기억해 두었다가 마무리를 고를 때 쓴다.
     const dir = dirOf(input);
-    f.lean = powerOf(input) === 0 ? 0 : dir <= 4 || dir >= 28 ? 1 : dir >= 12 && dir <= 20 ? -1 : 0;
+    f.lean = powerOf(input) === 0 ? 0 : dir <= 4 || dir >= 28 ? 1 : dir >= 12 && dir <= 20 ? -1 : 2;
   }
 }
 
@@ -116,6 +118,8 @@ function tickGauges(s: BattleState, f: Fighter): void {
   if (f.cd1 > 0) f.cd1--;
   if (f.cd2 > 0) f.cd2--;
   if (f.awaken > 0) f.awaken--;
+  if (f.afterT > 0) f.afterT--;
+  if (f.esc > 0) f.esc--;
   if (s.frame % B.KI_REGEN_EVERY === 0) f.ki = Math.min(B.MAX_KI, f.ki + 1);
   f.sub = Math.min(B.MAX_SUB, f.sub + 1);
   if (f.guardWait > 0) f.guardWait--;
@@ -148,6 +152,41 @@ function trySubstitute(s: BattleState, i: number): boolean {
   return true;
 }
 
+/** 앞(좁은 범위)이나 방향 없음은 상대에게 돌진, 나머지는 누른 쪽으로 짧게 대시. */
+const isSideways = (input: number) => powerOf(input) > 0 && dirOf(input) > 2 && dirOf(input) < 30;
+
+const dashInput = (f: Fighter, input: number) => (powerOf(input) > 0 ? input : f.dashIn);
+
+function startStep(s: BattleState, i: number, input: number, id: string): void {
+  const f = s.fighters[i]!;
+  const yaw = (f.camYaw + dirOf(input) * 32) & 1023;
+  const speed = f.awaken > 0 ? div(B.STEP_SPEED * B.AWAKEN_SPEED, 100) : B.STEP_SPEED;
+  f.buf = 0;
+  f.move = '';
+  f.vx = div(cos(yaw) * speed, ONE);
+  f.vz = div(sin(yaw) * speed, ONE);
+  f.vy = 0;
+  f.facing = yawTo(f, s.fighters[1 - i]!);
+  f.inv = Math.max(f.inv, B.STEP_INVINCIBLE);
+  setState(f, 'step');
+  emit(s, 'dash', i, f, 1, id, yaw);
+}
+
+/** 맞는 중 탈출: 여러 대 맞은 뒤 방향과 대시를 함께 누르면 그쪽으로 빠져나간다. */
+function tryEscape(s: BattleState, i: number, held: number): boolean {
+  const f = s.fighters[i]!;
+  const input = dashInput(f, held);
+  if (f.buf !== BTN.dash || !isSideways(input) || (f.st !== 'stun' && f.st !== 'launched')) return false;
+  if (f.locked || f.esc > 0 || f.comboHits < B.ESCAPE_HITS || f.ki < B.ESCAPE_COST || f.hp <= 0 || s.phase !== 'fight') return false;
+  f.ki -= B.ESCAPE_COST;
+  f.esc = B.ESCAPE_WAIT;
+  f.comboHits = f.comboDamage = f.comboT = f.walled = 0;
+  f.jumps = f.y > 0 ? 1 : 0;
+  startStep(s, i, input, 'escape');
+  f.inv = B.ESCAPE_INVINCIBLE;
+  return true;
+}
+
 function startMove(s: BattleState, i: number, id: string): void {
   const f = s.fighters[i]!;
   const move = MOVES[id]!;
@@ -175,9 +214,15 @@ function trySpecial(s: BattleState, i: number): boolean {
   return true;
 }
 
-function tryDash(s: BattleState, i: number): boolean {
+function tryDash(s: BattleState, i: number, held: number): boolean {
   const f = s.fighters[i]!;
+  const input = dashInput(f, held);
   if (f.buf !== BTN.dash) return false;
+  if (isSideways(input) && f.ki >= B.STEP_COST) {
+    f.ki -= B.STEP_COST;
+    startStep(s, i, input, 'step');
+    return true;
+  }
   f.buf = 0;
   if (f.ki < B.DASH_COST) {
     emit(s, 'nope', i, f);
@@ -228,7 +273,7 @@ function control(s: BattleState, i: number, input: number): void {
     if (f.st === 'free' || f.st === 'guard' || f.st === 'charge') {
       setStill(f);
       if (f.st !== 'free') toNeutral(f);
-    } else advanceState(s, i);
+    } else advanceState(s, i, 0);
     return;
   }
   callAssist(s, i, 0, (input & BTN.assist1) !== 0);
@@ -260,10 +305,10 @@ function control(s: BattleState, i: number, input: number): void {
         startMove(s, i, 'grab');
         return;
       }
-      if (trySpecial(s, i) || tryDash(s, i) || tryJump(s, i)) return;
+      if (trySpecial(s, i) || tryDash(s, i, input) || tryJump(s, i)) return;
       if (f.buf === BTN.melee) {
         f.buf = 0;
-        startMove(s, i, f.y > 0 ? c.airChain[0]! : c.chain[0]!);
+        startMove(s, i, meleeStart(f, c));
         return;
       }
       if (f.buf === BTN.shot) {
@@ -299,7 +344,15 @@ function control(s: BattleState, i: number, input: number): void {
     steer(f, c, power, want, yawTo(f, foe));
     return;
   }
-  advanceState(s, i);
+  advanceState(s, i, input);
+}
+
+/** 근접 버튼의 첫 동작. 대시 직후에는 전용 공격이 나간다. */
+function meleeStart(f: Fighter, c: Character): string {
+  if (f.y > 0) return c.airChain[0]!;
+  const after = f.afterT > 0 ? f.after : 0;
+  f.afterT = 0;
+  return after === 1 ? c.afterDash : after === 2 ? c.afterStep : c.first;
 }
 
 function steer(f: Fighter, c: Character, power: number, want: number, toFoe: number): void {
@@ -323,11 +376,12 @@ function brake(f: Fighter, amount: number): void {
 }
 
 /** 자유롭지 않은 상태(공격, 대시, 휘청임 등)를 한 프레임 진행한다. */
-function advanceState(s: BattleState, i: number): void {
+function advanceState(s: BattleState, i: number, input: number): void {
   const f = s.fighters[i]!;
   const foe = s.fighters[1 - i]!;
   switch (f.st) {
-    case 'attack': advanceAttack(s, i, f, foe); break;
+    case 'attack': advanceAttack(s, i, f, foe, input); break;
+    case 'step': advanceStep(s, i, f, foe, input); break;
     case 'dash': {
       if (f.t <= B.DASH_START) break;
       if (length(foe.x - f.x, foe.z - f.z) > B.DASH_LOCK) f.facing = turnToward(f.facing, yawTo(f, foe), B.DASH_TURN);
@@ -377,13 +431,37 @@ function advanceState(s: BattleState, i: number): void {
   }
 }
 
+function advanceStep(s: BattleState, i: number, f: Fighter, foe: Fighter, input: number): void {
+  f.facing = turnToward(f.facing, yawTo(f, foe), 40);
+  f.vy = 0;
+  if (f.t > B.STEP_MOVE) brake(f, 3);
+  if (f.t >= B.STEP_CANCEL && f.buf && s.phase === 'fight') {
+    if (trySpecial(s, i) || tryDash(s, i, input) || tryJump(s, i)) return;
+    if (f.buf === BTN.melee) {
+      f.buf = 0;
+      startMove(s, i, f.y > 0 ? charOf(f).airChain[0]! : charOf(f).afterStep);
+      return;
+    }
+  }
+  if (f.t >= B.STEP_TIME) {
+    toNeutral(f);
+    f.after = 2;
+    f.afterT = B.AFTER_DASH;
+  }
+}
+
 function rest(f: Fighter, frames: number): void {
   setState(f, 'rest');
   f.stun = frames;
   f.move = '';
 }
 
-function advanceAttack(s: BattleState, i: number, f: Fighter, foe: Fighter): void {
+/** 땅이 깨졌다고 화면과 소리에 알린다. */
+function emitQuake(s: BattleState, who: number, p: { x: number; z: number }, yaw: number, q: NonNullable<Move['quake']>): void {
+  emit(s, 'quake', who, { x: p.x + div(cos(yaw) * q.ahead, ONE), y: 0, z: p.z + div(sin(yaw) * q.ahead, ONE) }, q.size, '', yaw);
+}
+
+function advanceAttack(s: BattleState, i: number, f: Fighter, foe: Fighter, input: number): void {
   const move = moveOf(f);
   const c = charOf(f);
   const airborne = f.y > 0;
@@ -394,7 +472,7 @@ function advanceAttack(s: BattleState, i: number, f: Fighter, foe: Fighter): voi
   const dist = length(foe.x - f.x, foe.z - f.z);
   if (lunge && f.t >= lunge.from && f.t <= lunge.to) {
     // 상대 바로 앞에서 멈춰서 뚫고 지나가지 않게 한다.
-    const speed = clamp(dist - 11000, 0, lunge.speed);
+    const speed = clamp(dist - B.STRIKE_GAP, 0, lunge.speed);
     f.vx = div(cos(f.facing) * speed, ONE);
     f.vz = div(sin(f.facing) * speed, ONE);
     if (airborne) f.vy = clamp(div(foe.y - f.y, 3), -2600, 2600);
@@ -403,27 +481,30 @@ function advanceAttack(s: BattleState, i: number, f: Fighter, foe: Fighter): voi
     if (airborne) f.vy = clamp(f.vy, -500, 500);
   }
 
+  if (move.quake && move.quake.at === f.t && !airborne) emitQuake(s, i, f, f.facing, move.quake);
+
   for (const shot of move.shots ?? []) {
     if (shot.at !== f.t) continue;
     const yaw = (f.facing + shot.spread) & 1023;
     const kind = PROJECTILES[shot.kind]!;
     s.projectiles.push({
       id: s.nextId++, owner: i, kind: shot.kind,
-      x: f.x + div(cos(yaw) * 9000, ONE), y: f.y + 12000, z: f.z + div(sin(yaw) * 9000, ONE),
+      x: f.x + div(cos(yaw) * 9000, ONE), y: kind.ground ? 0 : f.y + 12000, z: f.z + div(sin(yaw) * 9000, ONE),
       yaw, vy: 0, t: 0, left: kind.times, wait: 0,
     });
     emit(s, 'shot', i, f, kind.small ? 0 : 1, shot.kind, yaw);
   }
 
   if (f.t >= move.cancel && f.buf) {
-    const chainIndex = airborne ? c.airChain.indexOf(f.move) : c.chain.indexOf(f.move);
+    const chainIndex = airborne ? c.airChain.indexOf(f.move) : -1;
+    const routes = airborne ? undefined : c.combo[f.move];
     if (f.connected) {
-      if (trySpecial(s, i) || tryDash(s, i)) return;
+      if (trySpecial(s, i) || tryDash(s, i, input)) return;
       if (f.buf === BTN.jump) {
         // 지상 연타 중 점프 = 띄우기, 띄운 뒤 점프 = 따라 올라가기
-        if (chainIndex >= 0 && !airborne) {
+        if (routes) {
           f.buf = 0;
-          startMove(s, i, c.enders.launch);
+          startMove(s, i, c.launch);
           return;
         }
         if (tryJump(s, i)) {
@@ -434,14 +515,10 @@ function advanceAttack(s: BattleState, i: number, f: Fighter, foe: Fighter): voi
         }
       }
     }
-    if (f.buf === BTN.melee && chainIndex >= 0) {
+    if (f.buf === BTN.melee && (chainIndex >= 0 || routes)) {
       f.buf = 0;
-      if (airborne) {
-        const next = c.airChain[chainIndex + 1];
-        if (next) startMove(s, i, next);
-      } else {
-        startMove(s, i, nextGroundMove(f, c, chainIndex));
-      }
+      const next = routes ? pickRoute(f, move, routes) : c.airChain[chainIndex + 1];
+      if (next) startMove(s, i, next);
       return;
     }
     if (f.buf === BTN.shot && move.shots && f.move === c.shot && !airborne) {
@@ -453,11 +530,12 @@ function advanceAttack(s: BattleState, i: number, f: Fighter, foe: Fighter): voi
   if (f.t >= move.total) toNeutral(f);
 }
 
-/** 세 번째 연타부터는 앞/뒤 방향에 따라 바로 마무리로 넘어간다. */
-function nextGroundMove(f: Fighter, c: Character, index: number): string {
-  if (index >= 2 && f.lean > 0) return c.enders.push;
-  if (index >= 2 && f.lean < 0) return c.enders.pull;
-  return c.chain[index + 1] ?? c.enders.neutral;
+/** 누른 방향, 누른 박자 순서로 연타의 다음 동작을 고른다. */
+function pickRoute(f: Fighter, move: Move, routes: Partial<Record<RouteKey, string>>): string | undefined {
+  const lean = f.lean === 1 ? routes.front : f.lean === -1 ? routes.back : f.lean === 2 ? routes.side : undefined;
+  if (lean) return lean;
+  if (routes.late && f.bufT >= BUFFER - 1 && f.t >= move.cancel + B.LATE) return routes.late;
+  return routes.neutral;
 }
 
 function moveBody(s: BattleState, i: number): void {
@@ -492,7 +570,7 @@ function pushApart(a: Fighter, b: Fighter): void {
   const dx = b.x - a.x;
   const dz = b.z - a.z;
   const dist = length(dx, dz);
-  const over = 9500 - dist;
+  const over = B.BODY_GAP - dist;
   if (over <= 0) return;
   const yaw = dist === 0 ? a.facing : angleOf(dx, dz);
   const px = div(cos(yaw) * div(over + 1, 2), ONE);
@@ -536,6 +614,7 @@ function stepAssists(s: BattleState): void {
       a.x += div(cos(a.facing) * speed, ONE);
       a.z += div(sin(a.facing) * speed, ONE);
     }
+    if (move.quake && move.quake.at === a.t) emitQuake(s, a.owner, a, a.facing, move.quake);
     for (const shot of move.shots ?? []) {
       if (shot.at !== a.t) continue;
       s.projectiles.push({ id: s.nextId++, owner: a.owner, kind: shot.kind, x: a.x, y: 13000, z: a.z, yaw: a.facing, vy: 0, t: 0, left: 1, wait: 0 });
@@ -556,7 +635,8 @@ function stepProjectiles(s: BattleState): void {
     const speed = p.left < kind.times ? div(kind.speed, 4) : kind.speed;
     p.x += div(cos(p.yaw) * speed, ONE);
     p.z += div(sin(p.yaw) * speed, ONE);
-    p.y = Math.max(3000, p.y + clamp(div(foe.y + 10000 - p.y, 12), -900, 900));
+    if (kind.ground) p.y = 0;
+    else p.y = Math.max(3000, p.y + clamp(div(foe.y + 10000 - p.y, 12), -900, 900));
   }
   // 작은 탄은 큰 탄이나 상대 대시에 닿으면 사라진다.
   for (const p of s.projectiles) {
@@ -615,6 +695,8 @@ function resolveHits(s: BattleState): void {
             setStill(f);
             f.vy = 0;
             toNeutral(f);
+            f.after = 1;
+            f.afterT = B.AFTER_DASH;
           }
         },
       });
@@ -720,10 +802,14 @@ function applyHit(s: BattleState, by: number, hit: Hit, src: { x: number; z: num
   }
   if (s.overtime) v.hp = 0;
   s.hitstop = Math.max(s.hitstop, hit.stop);
-  emit(s, 'hit', by, at, hit.stop, react, yaw);
+  emit(s, 'hit', by, at, hit.stop, react, yaw, `${hit.area ?? 'gut'}:${hit.feel ?? 'fist'}`);
 
   if (hit.ult && v.hp > 0) {
     s.cut = { who: by, t: 0 };
+    // 컷신의 주먹과 발이 닿도록 상대 앞에 세운다.
+    a.x = v.x - div(cos(yaw) * B.STRIKE_GAP, ONE);
+    a.z = v.z - div(sin(yaw) * B.STRIKE_GAP, ONE);
+    a.facing = yaw;
     s.hitstop = 0;
     s.projectiles = [];
     s.assists = [];

@@ -6,7 +6,14 @@
 /** 맞았을 때의 반응. stagger 휘청, launch 띄움, blow 멀리 날림, slam 바닥에 내리꽂음 */
 export type Reaction = 'stagger' | 'launch' | 'blow' | 'slam';
 
+/** 맞는 자리. 맞는 쪽 몸이 꺾이는 방향을 정한다(L·R은 맞는 쪽의 왼쪽·오른쪽으로 돌아감). 전투 결과에는 영향이 없다. */
+export type Area = 'face' | 'jawL' | 'jawR' | 'gut' | 'leg' | 'flankL' | 'flankR' | 'crown' | 'chin';
+/** 때리는 느낌. 효과음 계열을 정한다: 주먹, 발차기, 탄 폭발, 얼음. */
+export type Feel = 'fist' | 'foot' | 'blast' | 'ice';
+
 export interface Hit {
+  readonly area?: Area;
+  readonly feel?: Feel;
   /** 판정이 시작되고 끝나는 프레임. 시작을 줄이면 빨라지고, 끝을 늘리면 맞히기 쉬워진다. */
   readonly from: number;
   readonly to: number;
@@ -44,6 +51,8 @@ export interface Move {
   readonly shots?: readonly { readonly at: number; readonly kind: string; readonly spread: number }[];
   /** 이 구간에는 약한 공격을 맞아도 멈추지 않는다. */
   readonly armor?: { readonly from: number; readonly to: number };
+  /** 땅 깨기 연출: at 프레임에 앞쪽 ahead 거리의 바닥이 size(m×10)만큼 부서진다. 피해는 hits가 정한다. */
+  readonly quake?: { readonly at: number; readonly size: number; readonly ahead: number };
   /** 기력 소모. */
   readonly cost?: number;
 }
@@ -56,6 +65,8 @@ export interface ProjectileKind {
   readonly radius: number;
   /** 작은 탄은 코어 대시와 큰 탄에 지워진다. */
   readonly small: boolean;
+  /** 땅을 타고 간다. 뛰면 피할 수 있다. */
+  readonly ground?: boolean;
   /** 몇 번까지 맞는지와 그 간격. */
   readonly times: number;
   readonly every: number;
@@ -70,15 +81,23 @@ export interface Ultimate {
   readonly beats: readonly (readonly [number, number])[];
 }
 
+/** 연타 도중 근접 버튼을 누른 방식: 그냥 / 앞 / 뒤 / 옆 / 한 박자 쉬고. */
+export type RouteKey = 'neutral' | 'front' | 'back' | 'side' | 'late';
+
 export interface Character {
   readonly id: string;
   readonly name: string;
   readonly runSpeed: number;
   readonly walkSpeed: number;
-  /** 지상 연타 순서. */
-  readonly chain: readonly string[];
-  /** 마무리: 중립 / 앞 밀쳐내기 / 뒤 끌어당기기 / 점프 띄우기. */
-  readonly enders: { readonly neutral: string; readonly push: string; readonly pull: string; readonly launch: string };
+  /** 지상 연타의 첫 동작. */
+  readonly first: string;
+  /** 연타 갈래: 지금 동작에서 어떻게 누르면 어떤 동작으로 이어지는지. 없는 방향은 neutral로 간다. */
+  readonly combo: Readonly<Record<string, Partial<Readonly<Record<RouteKey, string>>>>>;
+  /** 연타 중 점프로 나가는 띄우기. */
+  readonly launch: string;
+  /** 돌진이 맞은 직후 / 방향 대시 직후의 근접 공격. */
+  readonly afterDash: string;
+  readonly afterStep: string;
   readonly airChain: readonly string[];
   readonly shot: string;
   readonly skills: readonly [string, string];

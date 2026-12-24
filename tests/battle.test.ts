@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as B from '../src/data/battle';
+import { CHARACTERS } from '../src/data/characters';
 import { MOVES } from '../src/data/moves';
 import { angleOf, cos, isqrt, sin } from '../src/sim/fixed';
 import { BTN, packInput } from '../src/sim/input';
@@ -104,6 +105,105 @@ describe('전투 규칙', () => {
       if (s.fighters[0].move === 'g_a3') air = true;
     }
     expect(air).toBe(true);
+  });
+  /** 근접을 두 번 친 뒤 정해진 방식으로 한 번 더 눌러 어떤 동작이 나오는지 본다. */
+  const third = (who: string, dir: number, power: number, late: boolean): string => {
+    const id = who === 'gangrim' ? 'g' : 'y';
+    let s = run(createBattle({ chars: [who, 'yuhwa'] }), none(B.INTRO));
+    s.fighters[0].x = 0;
+    s.fighters[1].x = 1.5 * B.M;
+    let wait = -1;
+    for (let i = 0; i < 120; i++) {
+      const f = s.fighters[0];
+      let press = f.st === 'free' || f.move === `${id}_l1`;
+      const second = f.move === `${id}_l2`;
+      if (second) {
+        if (wait < 0) wait = MOVES[f.move]!.cancel + (late ? B.LATE + 1 : 0);
+        press = f.t >= wait;
+      }
+      s = step(s, packInput(press && i % 2 ? BTN.melee : 0, second ? dir : 0, second ? power : 0), 0);
+      const m = s.fighters[0].move;
+      if (second && m !== `${id}_l2`) return m;
+    }
+    return '';
+  };
+  it.each([
+    ['gangrim', ['g_l3', 'g_elbow', 'g_body', 'g_spin', 'g_charged']],
+    ['yuhwa', ['y_l3', 'y_knee', 'y_low', 'y_heel', 'y_charged']],
+  ] as const)('%s: 두 번 친 뒤 그냥·앞·뒤·옆·한 박자 쉬고가 모두 다른 동작이다', (who, moves) => {
+    expect([third(who, 0, 0, false), third(who, 0, 2, false), third(who, 16, 2, false), third(who, 8, 2, false), third(who, 0, 0, true)]).toEqual(moves);
+  });
+  it.each([['gangrim', 'g_quake'], ['yuhwa', 'y_quake']] as const)('%s: 셋째 타 뒤 한 박자 쉬고 누르면 땅 부수기가 나가고 바닥이 깨진다', (who, quake) => {
+    const third = `${who === 'gangrim' ? 'g' : 'y'}_l3`;
+    let s = run(createBattle({ chars: [who, 'yuhwa'] }), none(B.INTRO));
+    s.fighters[0].x = 0;
+    s.fighters[1].x = 1.5 * B.M;
+    let broke = 0;
+    let used = false;
+    for (let i = 0; i < 200; i++) {
+      const f = s.fighters[0];
+      const press = f.move === quake ? false : f.move !== third || f.t > MOVES[third]!.cancel + B.LATE;
+      s = step(s, !used && press && i % 2 ? BTN.melee : 0, 0);
+      used ||= s.fighters[0].move === quake;
+      broke += s.events.filter((e) => e.k === 'quake' && e.n >= 20).length;
+    }
+    expect(used).toBe(true);
+    expect(broke).toBe(1);
+  });
+  it('지맥 가르기는 서 있으면 맞고 뛰면 피한다', () => {
+    const hurt = (jumpAt: number) => {
+      const s = ready(5);
+      const full = s.fighters[1].hp;
+      const list = Array.from({ length: 90 }, (_, i): [number, number] => [i === 0 ? BTN.skill2 : 0, i === jumpAt ? BTN.jump : 0]);
+      return run(s, list).fighters[1].hp < full;
+    };
+    expect(hurt(-1)).toBe(true);
+    expect(hurt(24)).toBe(false);
+  });
+  it('갈래에 적힌 동작이 모두 실제로 있다', () => {
+    for (const c of Object.values(CHARACTERS)) {
+      const ids = [c.first, c.launch, c.afterDash, c.afterStep, ...Object.keys(c.combo), ...Object.values(c.combo).flatMap((r) => Object.values(r))];
+      for (const id of ids) expect(MOVES[id!], id).toBeDefined();
+    }
+  });
+  it.each([[8, 0, 1], [16, -1, 0], [24, 0, -1], [4, 1, 1], [20, -1, -1]] as const)('방향 %i 대시는 누른 쪽으로 간다', (dir, x, z) => {
+    const s = run(ready(8), [[packInput(BTN.dash, dir, 2), 0], ...hold(14, packInput(0, dir, 2))]);
+    const f = s.fighters[0];
+    expect([Math.sign(Math.round(f.x / 10000)), Math.sign(Math.round(f.z / 10000))]).toEqual([x, z]);
+    expect(Math.hypot(f.x, f.z)).toBeGreaterThan(3 * B.M);
+    expect(f.ki).toBeLessThan(B.START_KI);
+  });
+  it('공중에서도 방향 대시가 된다', () => {
+    const up = run(ready(8), [[BTN.jump, 0], ...none(10)]);
+    const s = run(up, [[packInput(BTN.dash, 8, 2), 0], ...none(8)]);
+    expect(s.fighters[0].y).toBeGreaterThan(0);
+    expect(s.fighters[0].z).toBeGreaterThan(3 * B.M);
+  });
+  it('돌진이 맞은 직후와 방향 대시 직후의 근접은 전용 공격이다', () => {
+    const after = (start: BattleState, dash: number) => {
+      const seen = new Set<string>();
+      let s = step(start, dash, 0);
+      for (let i = 0; i < 60; i++) {
+        s = step(s, i % 2 && (s.fighters[0].st === 'free' || s.fighters[0].st === 'step') ? BTN.melee : 0, 0);
+        seen.add(s.fighters[0].move);
+      }
+      return seen;
+    };
+    expect(after(ready(6), BTN.dash)).toContain('g_dash');
+    expect(after(ready(6), packInput(BTN.dash, 8, 2))).toContain('g_step');
+  });
+  it('세 대 넘게 맞으면 방향 대시로 한 번 빠져나갈 수 있다', () => {
+    let s = ready();
+    let i = 0;
+    while (s.fighters[1].comboHits < 2) s = step(s, i++ % 2 ? 0 : BTN.melee, 0);
+    const away = packInput(BTN.dash, 16, 2);
+    expect(run(s, [[0, away], [0, 0]]).fighters[1].st).toBe('stun');
+    while (s.fighters[1].comboHits < B.ESCAPE_HITS) s = step(s, i++ % 2 ? 0 : BTN.melee, 0);
+    s = run(s, [[0, 0], [0, away], ...none(16)]);
+    const f = s.fighters[1];
+    expect(f.comboHits).toBe(0);
+    expect(f.esc).toBeGreaterThan(0);
+    expect(f.x - s.fighters[0].x).toBeGreaterThan(3 * B.M);
   });
   it('가드는 정면 공격을 막고, 내구도가 바닥나면 깨진다', () => {
     const s = run(ready(), hold(4, 0, BTN.guard));

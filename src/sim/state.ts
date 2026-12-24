@@ -1,12 +1,12 @@
 import { ARENA, INTRO, M, MATCH_TIME, MAX_GUARD, MAX_HP, MAX_SUB, START_KI } from '../data/battle';
 
 /**
- * free 땅에서 자유, air 공중에서 자유, attack 공격 중, dash 코어 대시, rest 짧은 빈틈,
+ * free 땅에서 자유, air 공중에서 자유, attack 공격 중, dash 코어 대시, step 방향 대시, rest 짧은 빈틈,
  * guard 가드, break 가드 브레이크, charge 충전, awaken 각성 연출,
  * stun 휘청, launched 떠서 날아감, down 쓰러짐, getup 일어남, ko 패배
  */
 export type FighterState =
-  | 'free' | 'air' | 'attack' | 'dash' | 'rest' | 'guard' | 'break' | 'charge' | 'awaken'
+  | 'free' | 'air' | 'attack' | 'dash' | 'step' | 'rest' | 'guard' | 'break' | 'charge' | 'awaken'
   | 'stun' | 'launched' | 'down' | 'getup' | 'ko';
 
 export interface Fighter {
@@ -25,8 +25,14 @@ export interface Fighter {
   hitMask: number;
   /** 0 아직, 1 맞힘, 2 막힘 */
   connected: number;
-  /** 마지막 근접 버튼 때의 방향: 1 앞, -1 뒤, 0 그 외. */
+  /** 마지막 근접 버튼 때의 방향: 1 앞, -1 뒤, 2 옆, 0 없음. */
   lean: number;
+  /** 대시 직후 전용 공격: 1 돌진 뒤, 2 방향 대시 뒤와 남은 시간. */
+  after: number; afterT: number;
+  /** 대시를 누른 순간의 방향 입력. */
+  dashIn: number;
+  /** 맞는 중 탈출을 다시 쓸 때까지. */
+  esc: number;
   stun: number;
   inv: number;
   /** 콤보 제한에 걸려 바닥에 닿을 때까지 무적. */
@@ -57,13 +63,15 @@ export interface AssistState {
 /** 화면과 소리에 알려 주는 일. 전투 결과에는 쓰이지 않는다. */
 export interface BattleEvent {
   k: 'hit' | 'guard' | 'break' | 'wall' | 'land' | 'dash' | 'clash' | 'sub' | 'jump' | 'shot' | 'swing' | 'skill'
-    | 'awaken' | 'assist' | 'cut' | 'cutHit' | 'ko' | 'start' | 'overtime' | 'fizzle' | 'nope';
+    | 'awaken' | 'assist' | 'cut' | 'cutHit' | 'ko' | 'start' | 'overtime' | 'quake' | 'fizzle' | 'nope';
   /** 일을 일으킨 쪽(0, 1). */
   who: number;
   x: number; y: number; z: number; yaw: number;
   /** 세기(히트스톱 길이 등). */
   n: number;
   id: string;
+  /** 맞은 자리와 때린 느낌('face:fist'). 맞았을 때만 채운다. */
+  by: string;
 }
 
 export interface BattleState {
@@ -98,7 +106,7 @@ function createFighter(char: string, x: number, facing: number): Fighter {
   return {
     char, x, y: 0, z: 0, vx: 0, vy: 0, vz: 0, facing, camYaw: facing,
     hp: MAX_HP, ki: START_KI, sub: MAX_SUB, guard: MAX_GUARD, guardWait: 0,
-    st: 'free', t: 0, move: '', hitMask: 0, connected: 0, lean: 0, stun: 0, inv: 0, locked: 0, jumps: 0,
+    st: 'free', t: 0, move: '', hitMask: 0, connected: 0, lean: 0, after: 0, afterT: 0, esc: 0, dashIn: 0, stun: 0, inv: 0, locked: 0, jumps: 0,
     held: 0, buf: 0, bufT: 0, subT: 0, comboHits: 0, comboDamage: 0, comboT: 0, sinceHit: 0, walled: 0,
     awaken: 0, awakenUsed: 0, cd1: 0, cd2: 0, maxCombo: 0,
   };

@@ -1,4 +1,4 @@
-import { AWAKEN_HP, DASH_COST, M, MAX_HP, SUB_BAR } from '../data/battle';
+import { AWAKEN_HP, DASH_COST, ESCAPE_COST, LATE, STEP_COST, M, MAX_HP, SUB_BAR } from '../data/battle';
 import { CPU_LEVELS, type CpuLevelId } from '../data/cpu';
 import { MOVES } from '../data/moves';
 import { div, length, nextRandom } from './fixed';
@@ -19,12 +19,13 @@ export interface CpuMemory {
   /** 같은 위협이나 콤보에 주사위를 한 번만 굴리기 위한 표시. */
   threat: string; seenHits: number; subWait: number;
   tap: number;
+  escape: boolean;
   keepGoing: boolean; finisher: number;
   lastMove: string;
 }
 
 export function createCpu(level: CpuLevelId, seed: number): CpuMemory {
-  return { level, seed, sights: [], dir: 0, power: 0, hold: 0, holdT: 0, thinkT: 30, threat: '', seenHits: 0, subWait: -1, tap: 0, keepGoing: true, finisher: 0, lastMove: '' };
+  return { level, seed, sights: [], dir: 0, power: 0, hold: 0, holdT: 0, thinkT: 30, threat: '', seenHits: 0, subWait: -1, tap: 0, escape: false, keepGoing: true, finisher: 0, lastMove: '' };
 }
 
 /** 상태를 보고 이번 프레임에 누를 버튼을 정한다. 사람과 똑같이 입력값만 돌려준다. */
@@ -62,8 +63,13 @@ export function cpuInput(m: CpuMemory, s: BattleState, side: number): number {
     if (me.comboHits !== m.seenHits) {
       m.seenHits = me.comboHits;
       if (me.comboHits % 4 === 2 && me.sub >= SUB_BAR && roll(lv.evade)) m.subWait = 3 + pick(8);
+      if (me.comboHits % 4 === 0 && me.esc === 0 && me.ki >= ESCAPE_COST && roll(lv.evade * 2)) m.escape = true;
     }
     if (m.subWait >= 0 && m.subWait-- === 0) return packInput(BTN.sub);
+    if (m.escape) {
+      m.escape = false;
+      return packInput(BTN.dash, [8, 16, 24][pick(3)]!, 2);
+    }
     return 0;
   }
   m.seenHits = 0;
@@ -74,24 +80,28 @@ export function cpuInput(m: CpuMemory, s: BattleState, side: number): number {
     if (me.move !== m.lastMove) {
       m.lastMove = me.move;
       m.keepGoing = roll(me.connected === 2 ? 40 : lv.combo);
-      if (me.move.endsWith('_l1')) m.finisher = pick(4);
+      if (/_(l1|dash|step)$/.test(me.move)) m.finisher = pick(8);
     }
     if (!m.keepGoing) return 0;
     const move = MOVES[me.move]!;
     if (me.connected === 1 && me.t >= move.cancel) {
       if (me.move.endsWith('_launch') && roll(lv.extend)) return out(BTN.jump);
-      const ender = /_(neutral|push|a3|skill1)$/.test(me.move);
+      const ender = /_(neutral|push|a3|skill1|sweep|charged|quake)$/.test(me.move);
       if ((ender || me.move.endsWith('_pull')) && roll(lv.extend)) {
         if (me.ki >= 700 && !ender && roll(60)) return out(BTN.ult);
         if (me.ki >= 350 && roll(50)) return out(pick(2) ? BTN.skill1 : BTN.skill2);
-        if (me.ki >= DASH_COST && !me.move.endsWith('_pull')) return out(BTN.dash);
+        if (me.ki >= DASH_COST && !me.move.endsWith('_pull')) return out(BTN.dash, 0, 0);
       }
     }
     if (me.connected !== 1 && me.t > move.cancel + 4) return 0;
-    if (/_l[34]$/.test(me.move)) {
+    if (/_(l[234]|spin|heel)$/.test(me.move)) {
       if (m.finisher === 1) return out(BTN.melee, 0, 2);
       if (m.finisher === 2) return out(BTN.melee, 16, 2);
       if (m.finisher === 3 && me.connected === 1) return out(BTN.jump, 0, 0);
+      if (m.finisher === 4) return out(BTN.melee, 8, 2);
+      if (m.finisher === 5 && /_l[234]$/.test(me.move)) return me.t < move.cancel + LATE ? 0 : out(BTN.melee, 0, 0);
+      // 셋째·넷째 타까지 이어 간 뒤 한 박자 쉬고 땅 부수기
+      if (m.finisher === 6 && me.move.endsWith('_l3') || m.finisher === 7 && me.move.endsWith('_l4')) return me.t < move.cancel + LATE ? 0 : out(BTN.melee, 0, 0);
     }
     return out(BTN.melee, 0, 0);
   }
@@ -114,6 +124,7 @@ export function cpuInput(m: CpuMemory, s: BattleState, side: number): number {
         m.dir = way < 8 ? 8 : 24;
         m.power = 2;
         if (way === 9) return out(BTN.jump);
+        if (me.ki >= STEP_COST) return packInput(BTN.dash, m.dir, 2);
       }
     }
   }
@@ -165,11 +176,12 @@ export function cpuInput(m: CpuMemory, s: BattleState, side: number): number {
   if (dist < 5 * M) {
     m.dir = 0;
     m.thinkT = Math.min(m.thinkT, 12);
-    if (me.ki >= DASH_COST && roll(35)) return out(BTN.dash);
+    if (me.ki >= DASH_COST && roll(30)) return out(BTN.dash, 0, 0);
+    if (me.ki >= STEP_COST * 3 && roll(lv.extend) && roll(40)) return packInput(BTN.dash, pick(2) ? 5 : 27, 2);
     return packInput(0, m.dir, m.power);
   }
   const plan = pick(100);
-  if (plan < 34 && me.ki >= DASH_COST) return out(BTN.dash);
+  if (plan < 34 && me.ki >= DASH_COST) return out(BTN.dash, 0, 0);
   if (plan < 52) return out(BTN.shot);
   if (plan < 58) return out(BTN.jump);
   if (me.ki >= 400 && roll(lv.skill)) return out(BTN.skill2);

@@ -8,8 +8,8 @@ export const ASSISTS: Readonly<Record<string, Assist>> = {
   cheolsan: {
     id: 'cheolsan', name: '철산', cooldown: 15 * 60,
     move: {
-      total: 78, cancel: 0, lunge: { from: 6, to: 24, speed: 4600 },
-      hits: [{ from: 28, to: 32, reach: 2.8 * M, width: 2 * M, height: 1.8 * M, damage: 700, react: 'launch', stun: 40, push: 500, lift: 3000, stop: 12, guard: 260 }],
+      total: 78, cancel: 0, quake: { at: 28, size: 20, ahead: 1.2 * M }, lunge: { from: 6, to: 24, speed: 4600 },
+      hits: [{ from: 28, to: 32, reach: 2.8 * M, width: 2 * M, height: 1.8 * M, damage: 700, area: 'crown', react: 'launch', stun: 40, push: 500, lift: 3000, stop: 12, guard: 260 }],
     },
   },
   // 뒤에서 얼음 창을 던진다. 오래 휘청이므로 거리를 좁힐 틈이 난다.

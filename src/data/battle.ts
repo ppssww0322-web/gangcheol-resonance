@@ -60,6 +60,30 @@ export const DASH_TURN = 5;
 export const DASH_LOCK = 6 * M;
 export const DASH_REST = 12;
 
+// ── 방향 대시: 앞이 아닌 방향을 누른 채 대시하면 그쪽으로 짧게 빠르게 움직인다 ──
+export const STEP_COST = 40;
+/** 전체 길이 / 빠르게 움직이는 시간 / 속도. 속도×시간이 거리다(5400×9 = 약 5m). */
+export const STEP_TIME = 15;
+export const STEP_MOVE = 9;
+export const STEP_SPEED = 5400;
+/** 이 프레임부터 공격·점프·다음 대시로 이어진다. */
+export const STEP_CANCEL = 7;
+/** 시작 직후 무적. 늘리면 피하기 쉬워진다. */
+export const STEP_INVINCIBLE = 6;
+/** 대시가 끝난 뒤 전용 공격이 나가는 시간. */
+export const AFTER_DASH = 14;
+/** 맞는 중 탈출(방향 + 대시): 이 타수부터, 기력, 다시 쓸 때까지의 시간, 무적. */
+export const ESCAPE_HITS = 3;
+export const ESCAPE_COST = 200;
+export const ESCAPE_WAIT = 10 * 60;
+export const ESCAPE_INVINCIBLE = 20;
+
+/** 근접 공격이 멈춰 서는 거리 / 두 기체가 서로 밀어내는 거리. 팔다리가 몸을 뚫지 않게 한다. */
+export const STRIKE_GAP = 12800;
+export const BODY_GAP = 10500;
+/** 연타를 이 프레임만큼 늦게 누르면 "한 박자 쉬고" 갈래가 된다. */
+export const LATE = 5;
+
 // ── 콤보 제한 ──
 /** 이 타수까지는 피해가 그대로, 이후 한 대마다 SCALE_DROP%씩 줄고 SCALE_MIN% 아래로는 안 내려간다. */
 export const SCALE_FREE = 4;
