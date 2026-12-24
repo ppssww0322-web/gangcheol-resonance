@@ -2,6 +2,7 @@ import type * as THREE from 'three';
 import type { Sfx } from './audio/sfx';
 import type { CpuLevelId } from './data/cpu';
 import { BattleView, type Quality, renderPortrait } from './render/battleView';
+import { CHARACTER_IDS } from './data/characters';
 import { cpuInput, createCpu } from './sim/cpu';
 import { TICKS_PER_SECOND } from './sim/constants';
 import { type BattleState, createBattle } from './sim/state';
@@ -9,9 +10,17 @@ import { step } from './sim/step';
 import type { Controls } from './ui/controls';
 import { Hud } from './ui/hud';
 
-export interface BattleSetup { mine: string; foe: string; level: CpuLevelId | 'training' }
+export interface BattleSetup { mine: string; foe: string; assists: [string, string]; level: CpuLevelId | 'training' }
 
 const TICK = 1 / TICKS_PER_SECOND;
+
+/** 상대가 데려올 지원 기체 2기를 고른다. */
+function pickAssists(foe: string, seed: number): [string, string] {
+  const list = CHARACTER_IDS.filter((id) => id !== foe);
+  const a = seed % list.length;
+  const b = (a + 1 + (Math.floor(seed / 97) % (list.length - 1))) % list.length;
+  return [list[a]!, list[b]!];
+}
 
 /** 한 판을 진행한다. 화면 주사율과 상관없이 전투는 항상 초당 60번 계산한다. */
 export class Battle {
@@ -25,11 +34,11 @@ export class Battle {
 
   constructor(renderer: THREE.WebGLRenderer, setup: BattleSetup, options: { quality: Quality; calm: boolean }, private readonly controls: Controls, private readonly sfx: Sfx, seed: number, private readonly onEnd: (s: BattleState) => void, onPause: () => void) {
     const chars = [setup.mine, setup.foe] as const;
-    this.state = createBattle({ chars, training: setup.level === 'training', skippable: true });
+    this.state = createBattle({ chars, allies: [setup.assists, pickAssists(setup.foe, seed)], training: setup.level === 'training', skippable: true });
     this.cpu = setup.level === 'training' ? null : createCpu(setup.level, seed);
     const portraits = [renderPortrait(renderer, setup.mine, false), renderPortrait(renderer, setup.foe, setup.mine === setup.foe)];
     this.view = new BattleView(renderer, this.state, 0, options);
-    this.hud = new Hud(0, chars, portraits, options.calm, () => controls.skip(), onPause);
+    this.hud = new Hud(0, chars, this.state.allies, portraits, options.calm, () => controls.skip(), onPause);
   }
 
   setOptions(options: { quality: Quality; calm: boolean }): void { this.view.setOptions(options); }

@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { ASSISTS } from '../data/assists';
 import { INTRO, M, STEP_MOVE, STEP_TIME, STRIKE_GAP } from '../data/battle';
 import { CHARACTERS } from '../data/characters';
 import { MOVES } from '../data/moves';
@@ -25,7 +24,9 @@ const SNAP = [0.5, 0.62, 0.82] as const;
 /** 바닥 자세로 공중에 있을 때 쓰는 접은 다리. */
 const TUCK: Pose = { legL: [-62, 0, 6], shinL: [84, 0, 0], footL: [24, 0, 0], legR: [-6, 0, -6], shinR: [62, 0, 0], footR: [30, 0, 0] };
 /** 때리는 부위의 끝점(뼈 기준). */
-const TIP: Partial<Record<BoneName, [number, number, number]>> = { handL: [0, -0.12, 0], handR: [0, -0.12, 0], foreL: [0, 0, 0], foreR: [0, 0, 0], shinL: [0, 0, 0.06], shinR: [0, 0, 0.06], footL: [0, -0.05, 0.04], footR: [0, -0.05, 0.04] };
+const TIP: Partial<Record<BoneName, [number, number, number]>> = { handL: [0, -0.12, 0], handR: [0, -0.12, 0], foreL: [0, 0, 0], foreR: [0, 0, 0], shinL: [0, 0, 0.06], shinR: [0, 0, 0.06], footL: [0, -0.05, 0.04], footR: [0, -0.05, 0.04], head: [0, 0.14, 0.08], armR: [-0.06, 0, 0] };
+/** 자세가 움직이는 덧붙인 부품들. */
+const GEAR = new Set((Object.values(POSES) as Pose[]).flatMap((p) => Object.keys(p.gear ?? {})));
 const HURT: Readonly<Record<Area, PoseName>> = {
   face: 'hurtFace', jawL: 'hurtJawL', jawR: 'hurtJawR', gut: 'hurtGut', leg: 'hurtLeg', flankL: 'hurtFlankL', flankR: 'hurtFlankR', crown: 'hurtCrown', chin: 'hurtFace',
 };
@@ -69,6 +70,7 @@ export class Animator {
 
   constructor(readonly model: FighterModel, char: string) {
     this.style = STYLES[char] ?? STYLES['gangrim']!;
+    for (const name of model.extras) if (GEAR.has(name)) model.gear.set(name, [0, 0, 0, 0, 0, 0]);
     for (const pose of Object.values(POSES) as Pose[]) if (pose.tip) this.reach.set(pose, this.measure(pose, pose.tip));
     this.toward(POSES[this.style.idle], 1);
     this.apply();
@@ -78,7 +80,7 @@ export class Animator {
   private measure(pose: Pose, tip: BoneName): number {
     this.toward(pose, 1);
     this.apply();
-    const p = new THREE.Vector3(...TIP[tip]!);
+    const p = pose.blade ? new THREE.Vector3(0, -0.086, pose.blade) : new THREE.Vector3(...TIP[tip]!);
     for (let o: THREE.Object3D | null = this.model.bones[tip]; o && o !== this.model.root; o = o.parent) p.applyQuaternion(o.quaternion).add(o.position);
     return p.z;
   }
@@ -92,6 +94,10 @@ export class Animator {
       c.x += ((t?.[0] ?? 0) - c.x) * k;
       c.y += ((t?.[1] ?? 0) - c.y) * k;
       c.z += ((t?.[2] ?? 0) - c.z) * k;
+    }
+    if (only !== 1 && only !== 2) for (const [name, now] of this.model.gear) {
+      const to = pose.gear?.[name];
+      for (let i = 0; i < 6; i++) now[i]! += ((to?.[i] ?? 0) - now[i]!) * k;
     }
     if (only) return;
     this.y += ((pose.y ?? 0) - this.y) * k;
@@ -217,7 +223,7 @@ export class Animator {
   /** 상대까지의 거리(m)에 맞춰 때리는 부위를 겉면에 댄다. */
   private touch(pose: Pose, gap: number): void {
     const reach = this.reach.get(pose);
-    if (reach !== undefined && gap < 2.4) this.slideTo = clamp((gap - 0.2) / this.model.scale - reach, -0.35, 0.55) || 0.001;
+    if (reach !== undefined && gap < 3.4) this.slideTo = clamp((gap - 0.2) / this.model.scale - reach, -0.35, 0.55) || 0.001;
   }
 
   private attack(id: string, move: Move, t: number, gap: number): void {
@@ -294,11 +300,11 @@ export class Animator {
       hips: [8 + 18 * lean, s * 10 * r, c * 3],
       spine: [4 + 5 * lean, -s * 10 * r, 0], chest: [4 + 5 * lean, -s * 16 * r, -c * 3],
       neck: [-6 - 8 * lean, s * 7 * r, 0], head: [-6 - 8 * lean, s * 9 * r, 0],
-      armL: [arm + s * swing, 0, open], foreL: [elbow + s * 16, 0, 0], handL: [-8 + s * 14, 0, 0],
-      armR: [arm - s * swing, 0, -open], foreR: [elbow - s * 16, 0, 0], handR: [-8 - s * 14, 0, 0],
+      armL: [arm + s * swing, 0, open], foreL: [elbow + s * 16, 0, 0], handL: [(g.wrist?.[0] ?? -8) + s * 14, 0, 0],
+      armR: [arm - s * swing, 0, -open], foreR: [elbow - s * 16, 0, 0], handR: [(g.wrist?.[1] ?? -8) - s * 14, 0, 0],
       legL: [-14 - s * step, 0, 3], shinL: [30 + Math.max(0, c) * 78 * r, 0, 0], footL: [8 - s * 18, 0, 0],
       legR: [-14 + s * step, 0, -3], shinR: [30 + Math.max(0, -c) * 78 * r, 0, 0], footR: [8 + s * 18, 0, 0],
-      y: -0.09 + Math.abs(c) * g.bounce * r,
+      y: -0.09 + Math.abs(c) * g.bounce * r, ...(g.gear ? { gear: g.gear } : {}),
     }, 0.42);
   }
 
@@ -435,7 +441,7 @@ export class Animator {
   tickAssist(a: AssistState): void {
     this.air = false;
     if (a.t < 8) this.toward(POSES.fall, 0.5);
-    else this.attack(a.id, ASSISTS[a.id]!.move, a.t, 9);
+    else this.attack(a.move, MOVES[a.move]!, a.t, 9);
     this.apply();
   }
 }

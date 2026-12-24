@@ -254,7 +254,10 @@ export class Sfx {
     const heavy = e.n >= 9;
     if (feel === 'ice') return void (this.strike('smash', 0.8), this.strike('punch', 0.6));
     if (feel === 'blast') return this.strike(e.n >= 4 ? 'blast' : 'punch', e.n >= 4 ? 0.55 : 0.3);
-    const family = feel === 'foot' ? 'kick' : 'punch';
+    // 칼은 쫙 갈라지고, 방패는 쇠판이 울린다.
+    if (feel === 'blade') this.turn('metal-mid', 5, heavy ? 0.7 : 0.4, { rate: 1.6 });
+    if (feel === 'shield') this.turn('plate-light', 5, heavy ? 1 : 0.6);
+    const family = feel === 'foot' || feel === 'blade' ? 'kick' : 'punch';
     this.strike(family, heavy ? 1 : 0.35 + e.n * 0.05);
     if (heavy) {
       // 강한 한 방: 때리는 소리 위에 띄우면 폭발, 내리꽂으면 쿵, 날리면 깨지는 소리를 겹친다.

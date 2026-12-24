@@ -55,7 +55,9 @@ export interface Projectile {
 }
 
 export interface AssistState {
-  owner: number; id: string;
+  owner: number; id: string; move: string;
+  /** 0, 1은 분신, 2는 지원 기체. 같은 기체가 함께 나와도 화면이 구분할 수 있게 한다. */
+  slot: number;
   x: number; y: number; z: number; facing: number;
   t: number; hitMask: number;
 }
@@ -89,6 +91,8 @@ export interface BattleState {
   training: number;
   skippable: number;
   fighters: [Fighter, Fighter];
+  /** 양쪽의 지원 기체 두 기씩. */
+  allies: readonly [readonly [string, string], readonly [string, string]];
   projectiles: Projectile[];
   assists: AssistState[];
   events: BattleEvent[];
@@ -96,6 +100,7 @@ export interface BattleState {
 
 export interface BattleOptions {
   chars: readonly [string, string];
+  allies?: readonly [readonly [string, string], readonly [string, string]];
   /** 연습: 체력과 게이지가 다시 찬다. */
   training?: boolean;
   /** CPU전에서만 컷신을 건너뛸 수 있다. */
@@ -119,6 +124,7 @@ export function createBattle(options: BattleOptions): BattleState {
     hitstop: 0, slow: 0, cut: null, nextId: 1,
     training: options.training ? 1 : 0, skippable: options.skippable ? 1 : 0,
     fighters: [createFighter(options.chars[0], 0 - gap, 0), createFighter(options.chars[1], gap, 512)],
+    allies: options.allies ?? [['cheolsan', 'seolrin'], ['cheolsan', 'seolrin']],
     projectiles: [], assists: [], events: [],
   };
 }

@@ -1,5 +1,6 @@
 import { AWAKEN_HP, DASH_COST, ESCAPE_COST, LATE, STEP_COST, M, MAX_HP, SUB_BAR } from '../data/battle';
 import { CPU_LEVELS, type CpuLevelId } from '../data/cpu';
+import { CHARACTERS } from '../data/characters';
 import { MOVES } from '../data/moves';
 import { div, length, nextRandom } from './fixed';
 import { BTN, packInput } from './input';
@@ -57,6 +58,13 @@ export function cpuInput(m: CpuMemory, s: BattleState, side: number): number {
     return packInput(taps, dir, power);
   };
 
+  /** 거리에 맞는 스킬 버튼. 맞는 것이 없으면 스킬 1. */
+  const use = CHARACTERS[me.char]!.skillUse;
+  const skillFor = (range: 'near' | 'far'): number => {
+    const fits = [use[0] === range || use[0] === 'any', use[1] === range || use[1] === 'any'];
+    return fits[0] && fits[1] ? (pick(2) ? BTN.skill1 : BTN.skill2) : fits[1] ? BTN.skill2 : BTN.skill1;
+  };
+
   // ── 맞는 중: 콤보마다 몇 번째 타격에서 회피할지 주사위로 정한다 ──
   if (me.st === 'stun' || me.st === 'launched') {
     m.holdT = 0;
@@ -89,7 +97,7 @@ export function cpuInput(m: CpuMemory, s: BattleState, side: number): number {
       const ender = /_(neutral|push|a3|skill1|sweep|charged|quake)$/.test(me.move);
       if ((ender || me.move.endsWith('_pull')) && roll(lv.extend)) {
         if (me.ki >= 700 && !ender && roll(60)) return out(BTN.ult);
-        if (me.ki >= 350 && roll(50)) return out(pick(2) ? BTN.skill1 : BTN.skill2);
+        if (me.ki >= 350 && roll(50)) return out(skillFor('near'));
         if (me.ki >= DASH_COST && !me.move.endsWith('_pull')) return out(BTN.dash, 0, 0);
       }
     }
@@ -114,6 +122,8 @@ export function cpuInput(m: CpuMemory, s: BattleState, side: number): number {
   if (threat !== m.threat) {
     m.threat = threat;
     if (threat && roll(lv.guard)) {
+      const parry = use.indexOf('parry');
+      if (parry >= 0 && threat !== 'shot' && me.ki >= 350 && roll(40)) return out(parry ? BTN.skill2 : BTN.skill1);
       const way = pick(10);
       if (threat === 'attack' || way < 6) {
         m.hold = BTN.guard;
@@ -166,7 +176,7 @@ export function cpuInput(m: CpuMemory, s: BattleState, side: number): number {
       m.holdT = 9;
       return packInput(BTN.guard);
     }
-    if (me.ki >= 250 && roll(div(lv.skill, 3))) return out(me.ki >= 750 && pick(2) ? BTN.ult : BTN.skill1);
+    if (me.ki >= 250 && roll(div(lv.skill, 3))) return out(me.ki >= 750 && pick(2) ? BTN.ult : skillFor('near'));
     m.power = 0;
     m.thinkT = 2;
     return out(BTN.melee, 0, 0);
@@ -184,7 +194,7 @@ export function cpuInput(m: CpuMemory, s: BattleState, side: number): number {
   if (plan < 34 && me.ki >= DASH_COST) return out(BTN.dash, 0, 0);
   if (plan < 52) return out(BTN.shot);
   if (plan < 58) return out(BTN.jump);
-  if (me.ki >= 400 && roll(lv.skill)) return out(BTN.skill2);
+  if (me.ki >= 400 && roll(lv.skill)) return out(skillFor('far'));
   if (me.ki < 500 && dist > 7 * M) {
     m.hold = BTN.charge;
     m.holdT = 40 + pick(50);

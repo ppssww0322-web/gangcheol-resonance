@@ -40,6 +40,10 @@ export interface FighterModel {
   readonly triangles: number;
   /** 어깨 덮개·치마판처럼 뼈를 따라 움직이는 부품을 맞춘다. 자세를 바꾼 뒤 부른다. */
   settle(): void;
+  /** 덧붙인 부품(날개·꼬리·포)을 자세에 맞춰 움직이는 값. animator가 채운다. */
+  readonly gear: Map<string, number[]>;
+  /** 덧붙인 부품의 이름들. */
+  readonly extras: readonly string[];
   /** 0 평소, 1 각성. 장갑이 열리고 빛이 커진다. */
   setAwaken(amount: number, time: number): void;
   /** 맞는 순간 하얗게 번쩍인다. */
@@ -213,6 +217,7 @@ export function createFighterModel(id: string, alternate = false, detail: number
     return Math.min(2.1, most * (k.k ?? 0.9));
   };
   let beat = 0;
+  const gear = new Map<string, number[]>();
   const settle = (): void => {
     beat += 1 / 60;
     for (const { e, node, q, at } of rest) {
@@ -229,6 +234,11 @@ export function createFighterModel(id: string, alternate = false, detail: number
         const t = e.sway.turn;
         if (t) node.quaternion.multiply(turn.setFromEuler(euler.set(t[0] * DEG * w, t[1] * DEG * w, t[2] * DEG * w)));
       }
+      const g = gear.get(e.name);
+      if (g) {
+        node.quaternion.multiply(turn.setFromEuler(euler.set(g[0]! * DEG, g[1]! * DEG, g[2]! * DEG)));
+        node.position.addScaledVector(axis.set(g[3]!, g[4]!, g[5]!), 1);
+      }
       if (e.open) {
         const { move, rot, hidden } = e.open;
         if (move) node.position.addScaledVector(axis.set(...move), opened);
@@ -241,7 +251,7 @@ export function createFighterModel(id: string, alternate = false, detail: number
 
   const white = new THREE.Color(1, 1, 1);
   return {
-    root, bones, ribbons, armor, outline, light, settle, scale: design.scale, triangles: made.triangles,
+    root, bones, ribbons, armor, outline, light, settle, gear, extras: rest.map((r) => r.e.name), scale: design.scale, triangles: made.triangles,
     glowColor: glow.clone(),
     base: Object.fromEntries(BONES.map((b) => [b, bones[b].position.clone()])) as Record<BoneName, THREE.Vector3>,
     setAwaken(amount, time) {

@@ -8,8 +8,8 @@ export type Reaction = 'stagger' | 'launch' | 'blow' | 'slam';
 
 /** 맞는 자리. 맞는 쪽 몸이 꺾이는 방향을 정한다(L·R은 맞는 쪽의 왼쪽·오른쪽으로 돌아감). 전투 결과에는 영향이 없다. */
 export type Area = 'face' | 'jawL' | 'jawR' | 'gut' | 'leg' | 'flankL' | 'flankR' | 'crown' | 'chin';
-/** 때리는 느낌. 효과음 계열을 정한다: 주먹, 발차기, 탄 폭발, 얼음. */
-export type Feel = 'fist' | 'foot' | 'blast' | 'ice';
+/** 때리는 느낌. 효과음 계열을 정한다: 주먹, 발차기, 탄 폭발, 얼음, 칼날, 방패. */
+export type Feel = 'fist' | 'foot' | 'blast' | 'ice' | 'blade' | 'shield';
 
 export interface Hit {
   readonly area?: Area;
@@ -48,7 +48,21 @@ export interface Move {
   /** 상대 쪽으로 파고드는 구간과 속도. */
   readonly lunge?: { readonly from: number; readonly to: number; readonly speed: number };
   /** 발사체: at 프레임에 kind를 쏜다. spread는 좌우 각도. */
-  readonly shots?: readonly { readonly at: number; readonly kind: string; readonly spread: number }[];
+  readonly shots?: readonly {
+    readonly at: number; readonly kind: string; readonly spread: number;
+    /** 나타나는 자리: 앞쪽 거리(기본 0.9m). foe면 그 순간 상대가 서 있는 자리에 나타난다. */
+    readonly ahead?: number; readonly foe?: boolean;
+  }[];
+  /** 파고들 때 상대와 벌려 두는 거리. 창처럼 긴 무기는 크게 잡는다. 기본은 battle.ts의 STRIKE_GAP. */
+  readonly gap?: number;
+  /** 순간이동: at 프레임에 상대 뒤쪽 behind 거리로 옮겨 간다. */
+  readonly warp?: { readonly at: number; readonly behind: number };
+  /** 이 구간에 맞으면 피해 없이 받아 내고 move로 되갚는다. 잡기와 필살기는 받아 낼 수 없다. */
+  readonly counter?: { readonly from: number; readonly to: number; readonly move: string };
+  /** 이 구간에 speed로 솟구친다. 이어지는 lunge가 상대 높이로 내리꽂는다. */
+  readonly rise?: { readonly from: number; readonly to: number; readonly speed: number };
+  /** 분신: at 프레임에 상대 둘레 angle 방향에 나타나 move를 쓴다. */
+  readonly clones?: readonly { readonly at: number; readonly angle: number; readonly move: string }[];
   /** 이 구간에는 약한 공격을 맞아도 멈추지 않는다. */
   readonly armor?: { readonly from: number; readonly to: number };
   /** 땅 깨기 연출: at 프레임에 앞쪽 ahead 거리의 바닥이 size(m×10)만큼 부서진다. 피해는 hits가 정한다. */
@@ -67,6 +81,13 @@ export interface ProjectileKind {
   readonly small: boolean;
   /** 땅을 타고 간다. 뛰면 피할 수 있다. */
   readonly ground?: boolean;
+  /** 나타난 뒤 이 프레임이 지나야 맞는다. 그동안 바닥에 표시가 보인다. */
+  readonly arm?: number;
+  /** 매 프레임 상대를 끌어당기는 속도. pullRange 안에서만 듣는다. */
+  readonly pull?: number;
+  readonly pullRange?: number;
+  /** 그리는 모양: 얼음·바위 기둥, 번개, 검은 구슬. 없으면 날아가는 탄. */
+  readonly look?: 'spike' | 'bolt' | 'orb' | 'lava';
   /** 몇 번까지 맞는지와 그 간격. */
   readonly times: number;
   readonly every: number;
@@ -87,6 +108,12 @@ export type RouteKey = 'neutral' | 'front' | 'back' | 'side' | 'late';
 export interface Character {
   readonly id: string;
   readonly name: string;
+  /** 한 줄 소개. */
+  readonly about: string;
+  /** 전투 유형. */
+  readonly type: string;
+  /** 공중에서 뛸 수 있는 횟수까지 더한 점프 수. 기본 2. */
+  readonly jumps?: number;
   readonly runSpeed: number;
   readonly walkSpeed: number;
   /** 지상 연타의 첫 동작. */
@@ -102,14 +129,25 @@ export interface Character {
   readonly shot: string;
   readonly skills: readonly [string, string];
   readonly skillNames: readonly [string, string];
+  /** 스킬 설명(조작법과 선택 화면). */
+  readonly skillTips: readonly [string, string];
+  /** CPU가 스킬을 쓰는 거리: near 붙어서, far 떨어져서, any 아무 때나, parry 상대가 칠 때. */
+  readonly skillUse: readonly [SkillUse, SkillUse];
+  /** 전용 잡기. 없으면 공용 잡기. */
+  readonly grab?: string;
   readonly ult: string;
   readonly ultimate: Ultimate;
 }
+
+export type SkillUse = 'near' | 'far' | 'any' | 'parry';
 
 export interface Assist {
   readonly id: string;
   readonly name: string;
   /** 다시 부를 때까지 기다리는 시간. */
   readonly cooldown: number;
-  readonly move: Move;
+  /** 쓰는 기술(moves.ts의 이름). */
+  readonly move: string;
+  /** 상대 곁에 나타나는지(근접), 부른 쪽 곁에 나타나는지(원거리). */
+  readonly near: boolean;
 }

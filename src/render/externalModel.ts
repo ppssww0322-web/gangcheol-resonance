@@ -35,7 +35,7 @@ export async function loadFighterModel(url: string, scale = 1): Promise<FighterM
     root, bones, armor, scale, triangles, glowColor, ribbons: [], light: null,
     outline: meshes.find((m) => m !== armor) ?? armor,
     base: Object.fromEntries(BONES.map((b) => [b, bones[b].position.clone()])) as Record<BoneName, THREE.Vector3>,
-    settle() { /* 덧붙인 부품이 없다 */ },
+    gear: new Map(), extras: [], settle() { /* 덧붙인 부품이 없다 */ },
     setAwaken(amount) { for (const m of solid) m.emissive.copy(glowColor).multiplyScalar(amount * 0.12); },
     setFlash(amount) { if (amount > 0) for (const m of solid) m.emissive.setScalar(amount); },
     dispose() { for (const m of meshes) { m.geometry.dispose(); for (const x of [m.material].flat()) x.dispose(); } },

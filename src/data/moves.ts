@@ -1,20 +1,8 @@
+import { heavy, light, M } from './kit';
+import { KIT_MOVES, KIT_PROJECTILES } from './kits';
 import type { Hit, Move, ProjectileKind } from './types';
 
-const M = 10000;
-type HitInput = Partial<Hit> & Pick<Hit, 'from' | 'damage'>;
-
-/** 가벼운 한 대. 적지 않은 값은 이 기본값을 쓴다. */
-const light = (h: HitInput): Hit => ({
-  to: h.from + 2, reach: 1.9 * M, width: 0.9 * M, height: 1.5 * M,
-  react: 'stagger', stun: 30, push: 650, lift: 0, stop: 4, guard: 45, ...h,
-});
-/** 묵직한 마무리. */
-const heavy = (h: HitInput): Hit => ({
-  to: h.from + 3, reach: 2.3 * M, width: 1.1 * M, height: 1.9 * M,
-  react: 'blow', stun: 50, push: 3600, lift: 1500, stop: 13, guard: 150, ...h,
-});
-
-export const MOVES: Readonly<Record<string, Move>> = {
+const CORE: Readonly<Record<string, Move>> = {
   // ── 강림: 권투. 한 방이 크고 앞으로 밀고 들어간다 ──
   g_l1: { total: 24, cancel: 8, lunge: { from: 1, to: 6, speed: 2900 }, hits: [light({ area: 'face', from: 5, damage: 290 })] },
   g_l2: { total: 25, cancel: 8, lunge: { from: 1, to: 6, speed: 2400 }, hits: [light({ area: 'jawL', from: 5, damage: 290 })] },
@@ -86,13 +74,30 @@ export const MOVES: Readonly<Record<string, Move>> = {
   },
 };
 
+/** 지원 기체가 쓰는 스킬 1. 본체가 쓸 때보다 약하고 늦게 나온다. */
+const HELP_POWER = 55;
+const HELP_DELAY = 10;
+function helper(m: Move): Move {
+  const late = <T extends { readonly from: number; readonly to: number }>(r: T): T => ({ ...r, from: r.from + HELP_DELAY, to: r.to + HELP_DELAY });
+  return {
+    total: m.total + HELP_DELAY + 6, cancel: 0,
+    hits: m.hits.map((h) => ({ ...late(h), damage: Math.round((h.damage * HELP_POWER) / 1000) * 10, push: h.react === 'blow' ? 2400 : h.push })),
+    ...(m.lunge ? { lunge: late(m.lunge) } : {}), ...(m.gap ? { gap: m.gap } : {}),
+    ...(m.quake ? { quake: { ...m.quake, at: m.quake.at + HELP_DELAY } } : {}),
+    ...(m.shots ? { shots: m.shots.map((x) => ({ ...x, at: x.at + HELP_DELAY, kind: `help_${x.kind}` })) } : {}),
+  };
+}
+const ALL: Readonly<Record<string, Move>> = { ...CORE, ...KIT_MOVES };
+export const MOVES: Readonly<Record<string, Move>> = { ...ALL, ...Object.fromEntries(Object.entries(ALL).filter(([id]) => id.endsWith('_skill1')).map(([id, m]) => [`help_${id}`, helper(m)])) };
+
 /** 코어 대시가 닿았을 때. 여기서 연타로 바로 이어진다. */
 export const DASH_HIT: Hit = light({ from: 0, damage: 180, stun: 30, push: 500, stop: 6, guard: 60 });
 
-export const PROJECTILES: Readonly<Record<string, ProjectileKind>> = {
+const CORE_PROJECTILES: Readonly<Record<string, ProjectileKind>> = {
   g_bolt: { speed: 4300, turn: 3, life: 70, radius: 0.35 * M, small: true, times: 1, every: 1, hit: light({ feel: 'blast', from: 0, damage: 150, stun: 15, push: 400, stop: 2, guard: 25 }) },
   y_petal: { speed: 4700, turn: 4, life: 66, radius: 0.35 * M, small: true, times: 1, every: 1, hit: light({ feel: 'blast', from: 0, damage: 150, stun: 14, push: 400, stop: 2, guard: 25 }) },
   g_rift: { speed: 3700, turn: 3, life: 52, radius: 0.9 * M, small: false, ground: true, times: 1, every: 1, hit: heavy({ area: 'gut', feel: 'blast', from: 0, damage: 1600, react: 'launch', push: 900, lift: 3300, stop: 13, guard: 280 }) },
   y_blade: { speed: 3900, turn: 2, life: 60, radius: 0.55 * M, small: false, times: 1, every: 1, hit: light({ feel: 'blast', from: 0, damage: 470, stun: 34, push: 700, stop: 4, guard: 70 }) },
-  ice: { speed: 5200, turn: 3, life: 60, radius: 0.6 * M, small: false, times: 1, every: 1, hit: light({ feel: 'ice', from: 0, damage: 620, stun: 56, push: 300, stop: 9, guard: 120 }) },
 };
+const KINDS: Readonly<Record<string, ProjectileKind>> = { ...CORE_PROJECTILES, ...KIT_PROJECTILES };
+export const PROJECTILES: Readonly<Record<string, ProjectileKind>> = { ...KINDS, ...Object.fromEntries(Object.entries(KINDS).map(([id, k]) => [`help_${id}`, { ...k, hit: { ...k.hit, damage: Math.round((k.hit.damage * HELP_POWER) / 1000) * 10 } }])) };

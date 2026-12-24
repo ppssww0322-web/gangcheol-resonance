@@ -239,10 +239,10 @@ function tryDash(s: BattleState, i: number, held: number): boolean {
 
 function tryJump(s: BattleState, i: number): boolean {
   const f = s.fighters[i]!;
-  if (f.buf !== BTN.jump || f.jumps >= 2) return false;
+  if (f.buf !== BTN.jump || f.jumps >= (charOf(f).jumps ?? 2)) return false;
   f.buf = 0;
   f.vy = f.jumps === 0 && f.y === 0 ? B.JUMP : B.JUMP2;
-  f.jumps = f.y === 0 ? 1 : 2;
+  f.jumps = f.y === 0 ? 1 : Math.max(2, f.jumps + 1);
   f.move = '';
   f.y = Math.max(f.y, 1);
   setState(f, 'air');
@@ -253,15 +253,18 @@ function tryJump(s: BattleState, i: number): boolean {
 function callAssist(s: BattleState, i: number, slot: 0 | 1, pressed: boolean): void {
   const f = s.fighters[i]!;
   if (!pressed || (slot === 0 ? f.cd1 : f.cd2) > 0 || isHurt(f) || f.st === 'down' || f.st === 'getup') return;
-  const id = slot === 0 ? 'cheolsan' : 'seolrin';
+  const id = s.allies[i as 0 | 1][slot];
   const def = ASSISTS[id]!;
   if (slot === 0) f.cd1 = def.cooldown;
   else f.cd2 = def.cooldown;
   const foe = s.fighters[1 - i]!;
   const yaw = yawTo(f, foe);
   const side = slot === 0 ? 256 : -256;
-  const p = { x: f.x + div(cos(yaw + side) * 14000, ONE), y: 0, z: f.z + div(sin(yaw + side) * 14000, ONE) };
-  s.assists.push({ owner: i, id, ...p, facing: yawTo(p, foe), t: 0, hitMask: 0 });
+  // 근접 지원은 상대 옆앞에, 원거리 지원은 부른 쪽 옆에 나타난다.
+  const p = def.near
+    ? { x: foe.x - div(cos(yaw + div(side, 3)) * 26000, ONE), y: 0, z: foe.z - div(sin(yaw + div(side, 3)) * 26000, ONE) }
+    : { x: f.x + div(cos(yaw + side) * 14000, ONE), y: 0, z: f.z + div(sin(yaw + side) * 14000, ONE) };
+  s.assists.push({ owner: i, id, slot: 2, move: def.move, ...p, facing: yawTo(p, foe), t: 0, hitMask: 0 });
   emit(s, 'assist', i, p, slot, id);
 }
 
@@ -302,7 +305,7 @@ function control(s: BattleState, i: number, input: number): void {
     else {
       if (f.st === 'guard' && f.buf === BTN.melee && f.y === 0) {
         f.buf = 0;
-        startMove(s, i, 'grab');
+        startMove(s, i, c.grab ?? 'grab');
         return;
       }
       if (trySpecial(s, i) || tryDash(s, i, input) || tryJump(s, i)) return;
@@ -472,7 +475,7 @@ function advanceAttack(s: BattleState, i: number, f: Fighter, foe: Fighter, inpu
   const dist = length(foe.x - f.x, foe.z - f.z);
   if (lunge && f.t >= lunge.from && f.t <= lunge.to) {
     // 상대 바로 앞에서 멈춰서 뚫고 지나가지 않게 한다.
-    const speed = clamp(dist - B.STRIKE_GAP, 0, lunge.speed);
+    const speed = clamp(dist - (move.gap ?? B.STRIKE_GAP), 0, lunge.speed);
     f.vx = div(cos(f.facing) * speed, ONE);
     f.vz = div(sin(f.facing) * speed, ONE);
     if (airborne) f.vy = clamp(div(foe.y - f.y, 3), -2600, 2600);
@@ -480,19 +483,25 @@ function advanceAttack(s: BattleState, i: number, f: Fighter, foe: Fighter, inpu
     brake(f, 4);
     if (airborne) f.vy = clamp(f.vy, -500, 500);
   }
+  if (move.rise && f.t >= move.rise.from && f.t <= move.rise.to) {
+    f.y = Math.max(f.y, 1);
+    f.vy = move.rise.speed;
+  }
+  if (move.warp && move.warp.at === f.t) warp(s, i, f, foe, move.warp.behind);
+  for (const [slot, c] of (move.clones ?? []).entries()) {
+    if (c.at !== f.t) continue;
+    const yaw = yawTo(foe, f) + c.angle;
+    const p = { x: foe.x + div(cos(yaw) * 17000, ONE), y: 0, z: foe.z + div(sin(yaw) * 17000, ONE) };
+    s.assists.push({ owner: i, id: f.char, slot, move: c.move, ...p, facing: yawTo(p, foe), t: 0, hitMask: 0 });
+    emit(s, 'sub', i, p, 1);
+  }
 
   if (move.quake && move.quake.at === f.t && !airborne) emitQuake(s, i, f, f.facing, move.quake);
 
   for (const shot of move.shots ?? []) {
     if (shot.at !== f.t) continue;
     const yaw = (f.facing + shot.spread) & 1023;
-    const kind = PROJECTILES[shot.kind]!;
-    s.projectiles.push({
-      id: s.nextId++, owner: i, kind: shot.kind,
-      x: f.x + div(cos(yaw) * 9000, ONE), y: kind.ground ? 0 : f.y + 12000, z: f.z + div(sin(yaw) * 9000, ONE),
-      yaw, vy: 0, t: 0, left: kind.times, wait: 0,
-    });
-    emit(s, 'shot', i, f, kind.small ? 0 : 1, shot.kind, yaw);
+    fire(s, i, f, foe, yaw, shot);
   }
 
   if (f.t >= move.cancel && f.buf) {
@@ -528,6 +537,33 @@ function advanceAttack(s: BattleState, i: number, f: Fighter, foe: Fighter, inpu
     }
   }
   if (f.t >= move.total) toNeutral(f);
+}
+
+/** 상대 뒤로 순간이동한다. */
+function warp(s: BattleState, i: number, f: Fighter, foe: Fighter, behind: number): void {
+  emit(s, 'sub', i, f, 0);
+  const yaw = yawTo(f, foe);
+  f.x = foe.x + div(cos(yaw) * behind, ONE);
+  f.z = foe.z + div(sin(yaw) * behind, ONE);
+  f.y = foe.y;
+  f.vx = f.vy = f.vz = 0;
+  keepInside(s, f);
+  f.facing = yawTo(f, foe);
+  emit(s, 'sub', i, f, 1);
+}
+
+/** 발사체 하나를 만든다. 본체와 지원 기체가 함께 쓴다. */
+function fire(s: BattleState, owner: number, from: { x: number; y: number; z: number }, foe: Fighter, yaw: number, shot: NonNullable<Move['shots']>[number]): void {
+  const kind = PROJECTILES[shot.kind]!;
+  const ahead = shot.ahead ?? 9000;
+  const base = shot.foe ? foe : from;
+  const far = shot.foe ? shot.ahead ?? 0 : ahead;
+  s.projectiles.push({
+    id: s.nextId++, owner, kind: shot.kind,
+    x: base.x + div(cos(yaw) * far, ONE), y: kind.ground ? 0 : from.y + 12000, z: base.z + div(sin(yaw) * far, ONE),
+    yaw, vy: 0, t: 0, left: kind.times, wait: 0,
+  });
+  emit(s, 'shot', owner, from, kind.small ? 0 : 1, shot.kind, yaw);
 }
 
 /** 누른 방향, 누른 박자 순서로 연타의 다음 동작을 고른다. */
@@ -605,23 +641,22 @@ function keepInside(s: BattleState, f: Fighter): void {
 function stepAssists(s: BattleState): void {
   for (const a of s.assists) {
     a.t++;
-    const move = ASSISTS[a.id]!.move;
+    const move = MOVES[a.move]!;
     const foe = s.fighters[1 - a.owner]!;
     const lunge = move.lunge;
     if (a.t < (move.hits[0]?.from ?? 24)) a.facing = turnToward(a.facing, yawTo(a, foe), 20);
     if (lunge && a.t >= lunge.from && a.t <= lunge.to) {
-      const speed = clamp(length(foe.x - a.x, foe.z - a.z) - 14000, 0, lunge.speed);
+      const speed = clamp(length(foe.x - a.x, foe.z - a.z) - (move.gap ?? 14000), 0, lunge.speed);
       a.x += div(cos(a.facing) * speed, ONE);
       a.z += div(sin(a.facing) * speed, ONE);
     }
     if (move.quake && move.quake.at === a.t) emitQuake(s, a.owner, a, a.facing, move.quake);
     for (const shot of move.shots ?? []) {
       if (shot.at !== a.t) continue;
-      s.projectiles.push({ id: s.nextId++, owner: a.owner, kind: shot.kind, x: a.x, y: 13000, z: a.z, yaw: a.facing, vy: 0, t: 0, left: 1, wait: 0 });
-      emit(s, 'shot', a.owner, a, 1, shot.kind, a.facing);
+      fire(s, a.owner, a, foe, (a.facing + shot.spread) & 1023, shot);
     }
   }
-  s.assists = s.assists.filter((a) => a.t < ASSISTS[a.id]!.move.total);
+  s.assists = s.assists.filter((a) => a.t < MOVES[a.move]!.total);
 }
 
 function stepProjectiles(s: BattleState): void {
@@ -630,13 +665,27 @@ function stepProjectiles(s: BattleState): void {
     const foe = s.fighters[1 - p.owner]!;
     p.t++;
     if (p.wait > 0) p.wait--;
+    if (kind.arm === p.t && kind.ground) emit(s, 'quake', p.owner, p, div(kind.radius, 1000), p.kind, p.yaw);
+    if (kind.pull && foe.inv === 0 && !foe.locked && foe.st !== 'down' && foe.st !== 'getup') {
+      const dist = length(p.x - foe.x, p.z - foe.z);
+      if (dist < (kind.pullRange ?? 0) && dist > 3000) {
+        const yaw = yawTo(foe, p);
+        foe.x += div(cos(yaw) * kind.pull, ONE);
+        foe.z += div(sin(yaw) * kind.pull, ONE);
+      }
+    }
     if (kind.turn && p.left === kind.times) p.yaw = turnToward(p.yaw, yawTo(p, foe), kind.turn);
     // 이미 맞히기 시작한 큰 탄은 느려져서 여러 번 때린다.
     const speed = p.left < kind.times ? div(kind.speed, 4) : kind.speed;
     p.x += div(cos(p.yaw) * speed, ONE);
     p.z += div(sin(p.yaw) * speed, ONE);
     if (kind.ground) p.y = 0;
-    else p.y = Math.max(3000, p.y + clamp(div(foe.y + 10000 - p.y, 12), -900, 900));
+    else {
+      const drop = foe.y + 10000 - p.y;
+      // 높은 곳에서 쏜 탄은 상대에게 닿을 때 높이가 맞도록 비스듬히 내려간다. 뛰어오른 상대는 천천히만 쫓는다.
+      const steps = Math.max(1, div(length(foe.x - p.x, foe.z - p.z), Math.max(1, speed)));
+      p.y = Math.max(3000, p.y + (drop < 0 ? clamp(div(drop, steps), -4500, 0) : clamp(div(drop, 12), 0, 900)));
+    }
   }
   // 작은 탄은 큰 탄이나 상대 대시에 닿으면 사라진다.
   for (const p of s.projectiles) {
@@ -706,15 +755,16 @@ function resolveHits(s: BattleState): void {
         const bit = 1 << index;
         if (f.t < hit.from || f.t > hit.to || f.hitMask & bit) return;
         // 잡기의 던지기는 붙잡았을 때만 나간다.
-        if (f.move === 'grab' && index === 1 && !(f.hitMask & 1)) return;
+        if (hit.throw && index > 0 && !(f.hitMask & 1)) return;
         if (!inReach(f, f.facing, hit, foe)) return;
         pending.push({ by: i, hit, src: f, yaw: f.facing, apply: (r) => { if (r) { f.hitMask |= bit; f.connected = r === 3 ? 1 : r; } } });
       });
     }
   }
   for (const p of s.assists) {
-    ASSISTS[p.id]!.move.hits.forEach((hit, index) => {
+    MOVES[p.move]!.hits.forEach((hit, index) => {
       const bit = 1 << index;
+      if (hit.throw && index > 0 && !(p.hitMask & 1)) return;
       if (p.t < hit.from || p.t > hit.to || p.hitMask & bit || !inReach(p, p.facing, hit, s.fighters[1 - p.owner]!)) return;
       pending.push({ by: p.owner, hit, src: p, yaw: p.facing, apply: (r) => { if (r) p.hitMask |= bit; } });
     });
@@ -722,7 +772,7 @@ function resolveHits(s: BattleState): void {
   for (const p of s.projectiles) {
     const kind = PROJECTILES[p.kind]!;
     const foe = s.fighters[1 - p.owner]!;
-    if (p.wait > 0 || length(p.x - foe.x, p.z - foe.z) > kind.radius + BODY || Math.abs(p.y - foe.y - 10000) > kind.radius + 11000) continue;
+    if (p.wait > 0 || p.t < (kind.arm ?? 0) || length(p.x - foe.x, p.z - foe.z) > kind.radius + BODY || Math.abs(p.y - foe.y - 10000) > kind.radius + 11000) continue;
     pending.push({ by: p.owner, hit: kind.hit, src: p, yaw: p.yaw, apply: (r) => { if (r) { p.left--; p.wait = kind.every; } } });
   }
   // 같은 프레임에 서로 필살기가 맞으면 하나만 컷신이 된다.
@@ -754,6 +804,15 @@ function applyHit(s: BattleState, by: number, hit: Hit, src: { x: number; z: num
       s.hitstop = Math.max(s.hitstop, Math.min(6, hit.stop));
       emit(s, 'guard', 1 - by, at, hit.stop, '', yaw);
     }
+    return 2;
+  }
+
+  const counter = v.st === 'attack' ? moveOf(v).counter : undefined;
+  if (counter && v.t >= counter.from && v.t <= counter.to && !hit.throw && !hit.ult) {
+    startMove(s, 1 - by, counter.move);
+    v.inv = Math.max(v.inv, 24);
+    s.hitstop = Math.max(s.hitstop, 10);
+    emit(s, 'guard', 1 - by, at, 14, 'counter', yaw);
     return 2;
   }
 

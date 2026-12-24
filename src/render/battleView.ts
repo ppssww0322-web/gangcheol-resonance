@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import { ASSISTS } from '../data/assists';
+import { CHARACTERS } from '../data/characters';
 import { M } from '../data/battle';
-import { PROJECTILES } from '../data/moves';
-import type { Area } from '../data/types';
-import type { BattleEvent, BattleState } from '../sim/state';
+import { MOVES, PROJECTILES } from '../data/moves';
+import type { Area, ProjectileKind } from '../data/types';
+import type { BattleEvent, BattleState, Projectile } from '../sim/state';
 import { Animator, SOMERSAULT } from './animator';
 import { createArena } from './arena';
 import { createFighterModel, DETAIL, type FighterModel } from './fighterModel';
@@ -43,6 +43,10 @@ export class BattleView {
   private readonly particles = new Particles();
   private readonly actors: [Actor, Actor];
   private readonly assistModels = new Map<string, Actor>();
+  private spikes: { mesh: THREE.Mesh; age: number; tall: number; wide: number }[] = [];
+  private readonly spike = new THREE.ConeGeometry(1, 1, 5).translate(0, 0.5, 0);
+  private readonly spikeInk = new THREE.MeshBasicMaterial({ color: INK, side: THREE.BackSide });
+  private readonly spikeLight = new THREE.MeshToonMaterial({ color: 0xbfeaf6, emissive: 0x2f7f9c, emissiveIntensity: 0.5 });
   private readonly shots = new Map<number, THREE.Mesh>();
   private readonly shields: THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial>[] = [];
   private readonly ghosts: Ghost[][] = [[], []];
@@ -97,7 +101,11 @@ export class BattleView {
     this.scene.add(this.chunks, this.ground.mesh);
     this.setOptions(options);
     // 처음 터질 때 끊기지 않도록 셰이더를 미리 준비한다.
-    for (const id of Object.keys(ASSISTS)) this.assistActor(id, 0).model.root.visible = false;
+    state.allies.forEach((pair, owner) => {
+      for (const id of pair) this.assistActor(id, owner, 2).model.root.visible = false;
+      const clones = Math.max(0, ...CHARACTERS[state.fighters[owner as 0 | 1].char]!.skills.map((m) => MOVES[m]!.clones?.length ?? 0));
+      for (let slot = 0; slot < clones; slot++) this.assistActor(state.fighters[owner as 0 | 1].char, owner, slot).model.root.visible = false;
+    });
     renderer.compile(this.scene, this.camera);
   }
 
@@ -117,11 +125,12 @@ export class BattleView {
     return { model, animator: new Animator(model, char), at: new THREE.Vector3(), from: new THREE.Vector3(), to: new THREE.Vector3(), yaw: 0, toYaw: 0, flash: 0, glow: 0 };
   }
 
-  private assistActor(id: string, owner: number): Actor {
-    const key = `${id}${owner}`;
+  private assistActor(id: string, owner: number, slot: number): Actor {
+    const key = `${id}${owner}${slot}`;
     let a = this.assistModels.get(key);
     if (!a) {
-      a = this.createActor(id, owner === 1);
+      // 분신은 주인과 같은 색, 상대편 지원 기체는 2P 색으로 나온다.
+      a = this.createActor(id, owner === 1 && (slot === 2 || this.state.fighters[0].char === id));
       this.assistModels.set(key, a);
     }
     return a;
@@ -191,7 +200,7 @@ export class BattleView {
       if (f.awaken > 0 && next.frame % 3 === 0) this.ember(a);
     });
     for (const s of next.assists) {
-      const a = this.assistActor(s.id, s.owner);
+      const a = this.assistActor(s.id, s.owner, s.slot);
       if (s.t <= 1) {
         a.from.set(s.x / M, 0, s.z / M);
         a.to.copy(a.from);
@@ -204,13 +213,16 @@ export class BattleView {
       a.model.root.visible = true;
     }
     for (const [key, a] of this.assistModels) {
-      if (!a.model.root.visible || next.assists.some((s) => `${s.id}${s.owner}` === key)) continue;
+      if (!a.model.root.visible || next.assists.some((s) => `${s.id}${s.owner}${s.slot}` === key)) continue;
       a.model.root.visible = false;
       this.smoke(a.to, 1);
     }
     for (const p of next.projectiles) {
       // 땅을 가르는 줄기: 지나간 자리마다 바위가 솟고 틈에서 빛이 샌다.
-      if (!PROJECTILES[p.kind]!.ground || next.hitstop > 0 || p.t % 2) continue;
+      const kind = PROJECTILES[p.kind]!;
+      if (!kind.ground || next.hitstop > 0) continue;
+      if (kind.arm) { this.omen(p, kind); continue; }
+      if (p.t % 2) continue;
       const at = new THREE.Vector3(p.x / M, 0, p.z / M);
       const color = this.actors[p.owner as 0 | 1].model.glowColor.getHex();
       this.ground.fissure(at.x, at.z, (p.yaw / 1024) * TAU, 1);
@@ -244,6 +256,8 @@ export class BattleView {
   }
 
   private smoke(at: THREE.Vector3, size: number): void {
+    // 카메라 바로 앞에서 터지면 화면을 덮으므로 가까울수록 작게 그린다.
+    size *= Math.max(0.3, Math.min(1, (at.distanceTo(this.eye) - 1.5) / 4));
     for (let i = 0; i < 9; i++) {
       this.particles.add({ at: { x: at.x + rand(-0.3, 0.3), y: at.y + rand(0.2, 1.7), z: at.z + rand(-0.3, 0.3) }, shape: SHAPE.ink, color: i % 3 ? INK : 0x55636a, life: rand(0.25, 0.5), size: rand(0.3, 0.6) * size, grow: 1.9, v: { x: rand(-2, 2), y: rand(0, 2), z: rand(-2, 2) }, drag: 4, alpha: 0.85 });
     }
@@ -281,6 +295,93 @@ export class BattleView {
     this.dust(at, Math.round(12 * Math.min(size, 1.9) * detail), 0.7 + Math.min(size, 1.9) * 0.2);
     this.debris(at, Math.round(13 * size * detail), 3.4 + size * 1.5);
     this.kick(0.12 + size * 0.11, size > 1.5 ? 1 : 0.5);
+  }
+
+  /** 바닥에서 터지는 기술의 예고: 자리와 남은 시간을 고리로 보여 주고, 기술마다 다른 낌새를 낸다. */
+  private omen(p: Projectile, kind: ProjectileKind): void {
+    const arm = kind.arm!;
+    const r = kind.radius / M;
+    const at = { x: p.x / M, y: 0.05, z: p.z / M };
+    const color = this.actors[p.owner as 0 | 1].model.glowColor.getHex();
+    const left = 1 - p.t / arm;
+    const around = (d: number, y: number) => { const a = rand(0, TAU); return { x: at.x + Math.cos(a) * d, y, z: at.z + Math.sin(a) * d }; };
+    if (p.t < arm) {
+      if (p.t % 2 === 0) this.particles.add({ at, shape: SHAPE.ring, color: PAPER, life: 0.07, size: r, flat: true, alpha: 0.9 });
+      if (p.t % 2 === 1) this.particles.add({ at, shape: SHAPE.ring, color, life: 0.07, size: r * (0.25 + left), flat: true, alpha: 0.9 });
+      this.particles.add({ at, shape: SHAPE.glow, color, life: 0.08, size: r * (1.2 - left * 0.7), flat: true, add: 0.6, alpha: 0.45 });
+    }
+    if (kind.look === 'orb') {
+      // 검은 구슬이 주변의 빛과 돌을 빨아들인다.
+      const size = p.t < arm ? 0.35 + (1 - left) * 0.55 : 0;
+      if (size) {
+        const core = { x: at.x, y: 1.1, z: at.z };
+        this.particles.add({ at: core, shape: SHAPE.glow, color, life: 0.06, size: size * 2.1, add: 0.8, alpha: 0.7 });
+        this.particles.add({ at: core, shape: SHAPE.ink, color: INK, life: 0.06, size, alpha: 1 });
+        this.particles.add({ at: core, shape: SHAPE.ring, color: PAPER, life: 0.06, size: size * 1.15, alpha: 0.9 });
+        for (let i = 0; i < 2; i++) {
+          const from = around(rand(1.5, 3.4), rand(0.1, 2.4));
+          this.particles.add({ at: from, shape: SHAPE.streak, color: i ? color : INK, life: 0.24, size: 0.035, stretch: 9, v: { x: (core.x - from.x) * 4, y: (core.y - from.y) * 4, z: (core.z - from.z) * 4 }, add: i ? 0.5 : 0 });
+        }
+      }
+    } else if (kind.look === 'spike') {
+      if (p.t % 3 === 0 && p.t < arm) this.particles.add({ at: around(rand(0, r), 0.1), shape: SHAPE.streak, color, life: 0.35, size: 0.03, stretch: 7, v: { x: 0, y: rand(1, 3), z: 0 }, add: 0.4 });
+    } else if (kind.look === 'bolt') {
+      if (p.t % 4 === 0 && p.t < arm) this.particles.add({ at: around(rand(0, r), 0.3), shape: SHAPE.streak, color: PAPER, life: 0.12, size: 0.03, stretch: 10, v: { x: rand(-6, 6), y: rand(2, 7), z: rand(-6, 6) }, add: 0.7 });
+    } else if (p.t % 2 === 0) this.particles.add({ at: around(rand(0, r * 0.8), 0.1), shape: SHAPE.ink, color, life: 0.4, size: rand(0.08, 0.2), v: { x: 0, y: rand(1.5, 4), z: 0 }, gravity: 6 });
+  }
+
+  /** 예고가 끝나고 터지는 순간의 모양. */
+  private erupt(at: THREE.Vector3, look: ProjectileKind['look'], r: number, color: number): void {
+    if (look === 'spike') {
+      for (let i = 0; i < 9; i++) {
+        const a = (i / 8) * TAU;
+        const d = i === 8 ? 0 : r * rand(0.35, 0.8);
+        const tall = i === 8 ? 2.6 : rand(1, 1.9);
+        const mesh = new THREE.Mesh(this.spike, this.spikeInk);
+        const glow = new THREE.Mesh(this.spike, this.spikeLight);
+        glow.scale.set(0.8, 0.96, 0.8);
+        mesh.add(glow);
+        mesh.position.set(at.x + Math.cos(a) * d, 0, at.z + Math.sin(a) * d);
+        mesh.rotation.set(Math.sin(a) * d * 0.45, a, -Math.cos(a) * d * 0.45);
+        this.scene.add(mesh);
+        this.spikes.push({ mesh, age: 0, tall, wide: 0.2 + tall * 0.09 });
+      }
+    } else if (look === 'bolt') {
+      // 하늘에서 바닥까지 꺾이며 떨어지는 번개
+      let x = at.x + rand(-1, 1);
+      let z = at.z + rand(-1, 1);
+      for (let i = 12; i >= 0; i--) {
+        const y = i * 0.62;
+        const nx = i === 0 ? at.x : x + rand(-0.42, 0.42) + (at.x - x) * 0.25;
+        const nz = i === 0 ? at.z : z + rand(-0.42, 0.42) + (at.z - z) * 0.25;
+        for (let k = 0; k < 5; k++) {
+          const q = { x: x + (nx - x) * (k / 5), y: y + 0.62 * (1 - k / 5), z: z + (nz - z) * (k / 5) };
+          this.particles.add({ at: q, shape: SHAPE.glow, color, life: 0.2, size: 0.34, add: 0.8, alpha: this.options.calm ? 0.25 : 0.6 });
+          this.particles.add({ at: q, shape: SHAPE.ink, color: 0xffffff, life: 0.16, size: 0.085, grow: 0.4, alpha: 1 });
+        }
+        x = nx; z = nz;
+      }
+    } else if (look === 'lava') {
+      for (let i = 0; i < 26; i++) this.particles.add({ at: { x: at.x + rand(-r, r) * 0.5, y: 0.2, z: at.z + rand(-r, r) * 0.5 }, shape: i % 3 ? SHAPE.ink : SHAPE.streak, color: i % 4 ? color : 0xffe08a, life: rand(0.5, 0.95), size: i % 3 ? rand(0.1, 0.26) : 0.05, stretch: i % 3 ? 1 : 6, v: { x: rand(-2.4, 2.4), y: rand(5, 11), z: rand(-2.4, 2.4) }, gravity: 17, grow: 0.5, add: 0.25 });
+    } else if (look === 'orb') {
+      const core = new THREE.Vector3(at.x, 1.1, at.z);
+      this.burst(core, color, 2, 44, new THREE.Vector3());
+      for (let i = 0; i < 3; i++) this.ring(core, i % 2 ? color : PAPER, 2 + i * 1.2, false, 0.3 + i * 0.12);
+    }
+  }
+
+  private updateSpikes(dt: number): void {
+    for (const s of this.spikes) {
+      s.age += dt;
+      const up = Math.min(1, s.age / 0.07);
+      const down = Math.max(0, 1 - Math.max(0, s.age - 0.55) / 0.22);
+      s.mesh.scale.set(s.wide * (0.5 + down * 0.5), Math.max(0.01, s.tall * up * down), s.wide * (0.5 + down * 0.5));
+      if (down > 0) continue;
+      this.scene.remove(s.mesh);
+      const at = s.mesh.position;
+      this.debris(at, 2, 2.4);
+    }
+    this.spikes = this.spikes.filter((s) => s.age < 0.77);
   }
 
   private crack(at: THREE.Vector3, size: number): void {
@@ -346,6 +447,13 @@ export class BattleView {
         break;
       }
       case 'guard': {
+        if (e.id === 'counter') {
+          // 반격 성공: 물결 고리가 크게 번지고 잠깐 화면이 다가간다.
+          for (let i = 0; i < 3; i++) this.ring(this.pos(e), i % 2 ? PAPER : color, 1.4 + i * 0.9, false, 0.24 + i * 0.1);
+          this.burst(this.pos(e), color, 0.9, 20, dir);
+          this.kick(0.14, 1);
+          break;
+        }
         const at = this.pos(e).addScaledVector(dir, -0.9);
         this.shields[e.who]!.material.uniforms['uHit']!.value = 1;
         this.ring(at, color, 0.8, false, 0.22);
@@ -391,7 +499,10 @@ export class BattleView {
         if (e.n === 0) this.debris(this.pos(e, 0.8), 8, 2.6);
         else this.ring(this.pos(e, 0.9), color, 1.3, false, 0.25);
         break;
-      case 'quake': this.quake(this.pos(e), e.n / 10, color); break;
+      case 'quake':
+        this.quake(this.pos(e), e.n / 10, color);
+        this.erupt(this.pos(e), PROJECTILES[e.id]?.look, (PROJECTILES[e.id]?.radius ?? 0) / M, color);
+        break;
       case 'jump':
         if (e.n === 2) actor.animator.somersault = SOMERSAULT;
         this.ring(this.pos(e, e.n === 2 ? 0 : 0.05), e.n === 2 ? color : PAPER, 1, true, 0.25);
@@ -512,19 +623,20 @@ export class BattleView {
       const at = this.tmp.set(p.x / M, p.y / M, p.z / M);
       if (!mesh) {
         const r = kind.radius / M;
-        mesh = new THREE.Mesh(kind.ground ? new THREE.IcosahedronGeometry(0.01, 0) : new THREE.OctahedronGeometry(r * 0.6, 0).scale(0.55, 0.8, p.kind === 'g_bolt' ? 1.6 : 2.6), new THREE.MeshBasicMaterial({ color: new THREE.Color(PAPER).lerp(color, 0.35) }));
+        mesh = new THREE.Mesh(kind.ground ? new THREE.IcosahedronGeometry(0.01, 0) : new THREE.OctahedronGeometry(r * 0.6, 0).scale(0.55, 0.8, kind.small ? 2.6 : 1.9), new THREE.MeshBasicMaterial({ color: new THREE.Color(PAPER).lerp(color, 0.35) }));
         mesh.position.copy(at);
         this.scene.add(mesh);
         this.shots.set(p.id, mesh);
       }
       mesh.position.lerp(at, Math.max(0.5, alpha));
       mesh.rotation.set(0, this.yawOf(p.yaw), kind.small ? 0 : this.time * 9);
-      if (dt > 0) {
+      if (dt > 0 && !kind.ground) {
         const r = kind.radius / M;
         this.particles.add({ at: mesh.position, shape: SHAPE.glow, color: color.getHex(), life: kind.small ? 0.16 : 0.3, size: r * (kind.small ? 1.3 : 1.7), grow: 0.3, add: 0.45, alpha: 0.75 });
         if (!kind.small) this.particles.add({ at: { x: mesh.position.x + rand(-r, r) * 0.6, y: mesh.position.y + rand(-r, r) * 0.6, z: mesh.position.z + rand(-r, r) * 0.6 }, shape: SHAPE.ink, color: INK, life: 0.28, size: r * 0.4, grow: 0.4, alpha: 0.7 });
       }
     }
+    this.updateSpikes(dt);
     for (const [id, mesh] of this.shots) {
       if (live.has(id)) continue;
       this.scene.remove(mesh);
@@ -580,7 +692,7 @@ export class BattleView {
       const near = Math.max(0, 1 - Math.max(0, gap - 1.2) / 8);
       // 내 로봇의 등 뒤. 가까울수록 옆으로 비켜서 두 기체가 겹치지 않게 한다.
       const swing = this.camYaw + Math.PI - (0.24 + near * 0.5);
-      const distance = 3.7 + gap * 0.1 + near * 0.5 + lift * 0.95 + (stepping ? 1.3 : 0);
+      const distance = 3.7 + gap * 0.1 + near * 0.5 + lift * 0.95 + (stepping ? 1.3 : 0) + Math.max(0, this.actors[this.human as 0 | 1].model.scale - 1) * 4;
       const tx = me.x + (foe.x - me.x) * (0.28 + near * 0.2);
       const tz = me.z + (foe.z - me.z) * (0.28 + near * 0.2);
       const eyeX = me.x + (foe.x - me.x) * near * 0.4 + Math.cos(swing) * distance;
@@ -633,7 +745,8 @@ export class BattleView {
     } else if (shot === 1) {
       const p = (t - 64) / 86;
       const g = 0.7 + p * 1.1;
-      eye.copy(at).addScaledVector(f, Math.cos(g) * 2.7).addScaledVector(r, Math.sin(g) * 2.7);
+      const wide = 2.8 * h * h; // 키 큰 기체는 물러나서 왕관까지 담는다
+      eye.copy(at).addScaledVector(f, Math.cos(g) * wide).addScaledVector(r, Math.sin(g) * wide);
       eye.y = at.y + 0.45 + p * 0.5;
       look.set(at.x, at.y + 1.05 * h, at.z);
       const color = a.model.glowColor.getHex();
@@ -646,9 +759,9 @@ export class BattleView {
     } else if (shot === 2 || shot === 3) {
       const mid = this.tmp2.addVectors(at, v.at).multiplyScalar(0.5);
       const side = shot === 2 ? 1 : -1;
-      eye.copy(mid).addScaledVector(r, side * (3 - (t % 50) * 0.008)).addScaledVector(f, side * 0.9);
+      eye.copy(mid).addScaledVector(r, side * (3 * h - (t % 50) * 0.008)).addScaledVector(f, side * 0.9);
       eye.y = shot === 2 ? 1.25 : 0.7;
-      look.set(mid.x, 1.12, mid.z);
+      look.set(mid.x, 1.12 * h, mid.z);
     } else if (shot === 4) {
       a.model.bones.head.getWorldPosition(look);
       look.y -= 0.12;
