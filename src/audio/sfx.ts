@@ -20,7 +20,7 @@ interface Layer {
 
 /** 상우님이 들어보기 화면에서 고른 후보 번호(0부터). */
 export type SoundPicks = Readonly<Record<Family, number>>;
-export const DEFAULT_PICKS: SoundPicks = { punch: 0, kick: 0, blast: 0, smash: 0, thud: 0 };
+export const DEFAULT_PICKS: SoundPicks = { punch: 3, kick: 3, blast: 3, smash: 1, thud: 3 };
 
 /** 타격음은 녹음(sounds.ts)을 겹쳐 내고, 기운과 버튼 소리는 즉석에서 합성한다. */
 export class Sfx {
