@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#d5d8d3" />
+    <meta name="description" content="열두 공명기가 맞붙는 3D 로봇 대전 격투 게임" />
+    <title>강철공명</title>
+    <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+  </head>
+  <body>
+    <canvas id="stage" aria-hidden="true"></canvas>
+    <main id="title">
+      <h1>강철공명</h1>
+      <div class="intro">
+        <p>서기 2187년</p>
+        <p>멈춘 기계의 심장이 열둘로 갈라졌다</p>
+      </div>
+      <p class="status">개발 0단계<br />전투는 다음 단계에서 열립니다</p>
+    </main>
+    <p id="no-webgl" hidden>이 브라우저에서 3D 화면을 켤 수 없습니다. 최신 크롬이나 엣지, 사파리로 열어 주세요.</p>
+    <div id="rotate" role="alert">
+      <svg viewBox="0 0 64 64" aria-hidden="true"><rect x="8" y="20" width="48" height="26" rx="4" /><path d="M50 30v6" /></svg>
+      <p>가로로 돌려주세요</p>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
