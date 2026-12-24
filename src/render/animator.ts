@@ -9,6 +9,7 @@ import { MOVE_ANIMATIONS, type Pose, POSES, type PoseName, type Scene, type Styl
 
 const RAD = Math.PI / 180;
 const TURN = Math.PI * 2;
+const UP = new THREE.Vector3(0, 1, 0);
 export const SOMERSAULT = 22;
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 
@@ -31,13 +32,28 @@ const HURT: Readonly<Record<Area, PoseName>> = {
   face: 'hurtFace', jawL: 'hurtJawL', jawR: 'hurtJawR', gut: 'hurtGut', leg: 'hurtLeg', flankL: 'hurtFlankL', flankR: 'hurtFlankR', crown: 'hurtCrown', chin: 'hurtFace',
 };
 
-interface Leg { side: 'L' | 'R'; at: THREE.Vector3; weight: number }
+interface Leg { side: 'L' | 'R'; at: THREE.Vector3; weight: number; pitch: number }
+
+/** 발이 떠서 앞으로 돌아오는 길 [앞뒤, 높이, 발끝 각도]. 앞뒤는 보폭에 대한 비율, 높이는 m. 첫 칸은 밀어낸 뒤, 끝 칸은 딛는 순간이다. */
+type Swing = readonly (readonly [number, number, number])[];
+const RUN_SWING: Swing = [[-0.58, 0.13, 58], [-0.72, 0.42, 92], [-0.3, 0.5, 70], [0.24, 0.42, 22], [0.52, 0.2, -14], [0.42, 0, -8]];
+const WALK_SWING: Swing = [[-0.5, 0.1, 42], [-0.42, 0.19, 52], [-0.05, 0.14, 24], [0.3, 0.1, -8], [0.52, 0.05, -20], [0.5, 0.012, -18]];
+/** 길 위의 u(0~1) 지점을 부드럽게 잇는다. */
+function along(path: Swing, u: number, k: 0 | 1 | 2): number {
+  const x = u * (path.length - 1);
+  const i = Math.min(path.length - 2, Math.floor(x));
+  const f = x - i;
+  const at = (n: number) => path[clamp(n, 0, path.length - 1)]![k];
+  const [a, b, c, d] = [at(i - 1), at(i), at(i + 1), at(i + 2)];
+  return b + 0.5 * f * (c - a + f * (2 * a - 5 * b + 4 * c - d + f * (3 * (b - c) + d - a)));
+}
+const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
 /** 전투 상태를 보고 자세를 고른다. 정해진 자세 사이를 빠르기 다르게 이어 예비 동작·타격·여운을 만든다. */
 export class Animator {
   private readonly current = new Map<BoneName, THREE.Vector3>(BONES.map((b) => [b, new THREE.Vector3()]));
   private readonly legs: [Leg, Leg] = [
-    { side: 'L', at: new THREE.Vector3(0.15, 0, 0.2), weight: 1 }, { side: 'R', at: new THREE.Vector3(-0.17, 0.05, -0.2), weight: 1 },
+    { side: 'L', at: new THREE.Vector3(0.15, 0, 0.2), weight: 1, pitch: 0 }, { side: 'R', at: new THREE.Vector3(-0.17, 0.05, -0.2), weight: 1, pitch: 0.2 },
   ];
   private readonly reach = new Map<Pose, number>();
   private y = 0;
@@ -55,6 +71,11 @@ export class Animator {
   /** 맞고 날아갈 때 프레임마다 구르는 각도. */
   tumble = 0;
   private walk = 0;
+  /** 달릴 때 몸이 상대 쪽에서 가는 쪽으로 돌아간 각도. */
+  private heading = 0;
+  /** 걷고 뛰기 시작한 뒤 발이 제 길에 올라탄 정도(0~1). */
+  private gaitIn = 0;
+  private moving = false;
   private clock = 0;
   private air = false;
   /** 방향 대시 때 몸을 눕히는 양 [앞뒤, 좌우]. */
@@ -109,6 +130,7 @@ export class Animator {
       leg.at.x += (at[0] - leg.at.x) * k;
       leg.at.y += ((at[2] ?? 0) - leg.at.y) * k;
       leg.at.z += (at[1] - leg.at.z) * k;
+      leg.pitch += (Math.min(0.9, (at[2] ?? 0) * 4.5) - leg.pitch) * k;
     }
   }
 
@@ -123,12 +145,11 @@ export class Animator {
   /** 발 위치에 맞춰 허벅지·무릎·발목 각도를 거꾸로 계산한다. */
   private plant(leg: Leg): void {
     if (leg.weight < 0.02) return;
-    const cos = Math.cos(this.spin);
-    const sin = Math.sin(this.spin);
+    const cos = Math.cos(this.spin + this.heading);
+    const sin = Math.sin(this.spin + this.heading);
     // 앞발은 몸을 따라 나가고 뒷발은 절반만 따라가 자연스럽게 벌어진다.
     const z = leg.at.z + this.slide * (leg.at.z > 0 ? 1 : 0.4);
-    const pitch = Math.min(0.9, leg.at.y * 4.5);
-    this.stretch(leg.side, this.v2.set(leg.at.x * cos + z * sin, 0.062 + leg.at.y, z * cos - leg.at.x * sin), pitch, leg.weight);
+    this.stretch(leg.side, this.v2.set(leg.at.x * cos + z * sin, 0.062 + leg.at.y, z * cos - leg.at.x * sin), leg.pitch, leg.weight);
   }
 
   /** 자유롭게 휘두르는 발이 땅속으로 들어가면 바닥 위로 끌어올린다. */
@@ -152,8 +173,8 @@ export class Animator {
     const shin = bones[`shin${side}`];
     const foot = bones[`foot${side}`];
     const hip = this.v1.copy(base[`leg${side}`]).applyQuaternion(bones.hips.quaternion).add(bones.hips.position);
-    const cos = Math.cos(this.spin);
-    const sin = Math.sin(this.spin);
+    const cos = Math.cos(this.spin + this.heading);
+    const sin = Math.sin(this.spin + this.heading);
     const down = target.sub(hip);
     const d = clamp(down.length(), 0.2, THIGH + SHIN - 0.004);
     down.normalize();
@@ -172,7 +193,7 @@ export class Animator {
     const local = Q2.copy(bones.hips.quaternion).invert().multiply(whole);
     thigh.quaternion.slerp(local, weight);
     shin.quaternion.slerp(turn.setFromAxisAngle(X, fold), weight);
-    const flat = Q2.setFromEuler(E.set(pitch, this.spin + out * 0.8, 0, 'YXZ'));
+    const flat = Q2.setFromEuler(E.set(pitch, this.spin + this.heading + out * 0.8, 0, 'YXZ'));
     const shinWorld = thighWorld.multiply(turn);
     foot.quaternion.slerp(shinWorld.invert().multiply(flat), weight);
   }
@@ -190,6 +211,10 @@ export class Animator {
     hips.rotation.z += this.lean.y;
     hips.rotation.x += this.flip;
     hips.rotation.z += this.roll;
+    // 몸을 가는 쪽으로 통째로 돌린다. 숙인 방향도 함께 돈다.
+    if (!this.moving) this.heading *= 0.6;
+    this.moving = false;
+    if (Math.abs(this.heading) > 0.002) hips.quaternion.premultiply(Q1.setFromAxisAngle(UP, this.heading));
     hips.position.set(0, this.model.base.hips.y + this.y + this.hop, this.slide);
     if (!this.flipping) {
       // 도중에 끊긴 공중제비는 가까운 쪽으로 마저 돌아 바로 선다.
@@ -282,30 +307,82 @@ export class Animator {
     this.hop = Math.sin(Math.min(1, p) ** (f.after ? 0.8 : 1.1) * Math.PI) * f.hop;
   }
 
-  private run(speed: number): void {
-    // 발을 엇갈리며 상체를 앞으로 숙인다. 어깨는 골반과 반대로 돈다. 보폭은 속도에 비례한다.
+  /**
+   * 걷기와 달리기. 디딘 발은 땅이 흘러가는 빠르기 그대로 뒤로 밀려 미끄러지지 않고, 뜬 발은 정해진 길로 돌아온다.
+   * 빠를수록 두 발이 모두 뜨는 달리기로 이어지고, 몸은 가는 쪽으로 돌면서 가슴과 고개만 상대를 본다.
+   */
+  private run(f: Fighter, speed: number): void {
     const g = this.style.gait;
-    this.walk += (0.052 + speed * 0.115) * g.pace;
-    const s = Math.sin(this.walk * Math.PI);
-    const c = Math.cos(this.walk * Math.PI);
-    const r = 0.35 + speed * 0.65;
-    const flow = g.flow * speed;
-    const arm = g.arm + 38 * flow;
-    const swing = (g.swing - 32 * flow) * r;
-    const elbow = g.elbow - 34 * r + flow * 62;
-    const open = g.open + flow * 8;
-    const step = 56 * r * g.stride;
-    const lean = speed * g.lean;
+    const face = (f.facing / 1024) * TURN;
+    const ahead = f.vx * Math.cos(face) + f.vz * Math.sin(face);
+    const side = f.vx * Math.sin(face) - f.vz * Math.cos(face);
+    const way = Math.atan2(side, ahead);
+    const w = clamp((speed - 0.5) / 0.32, 0, 1);
+    if (this.gaitIn === 0) this.walk = way > 0 ? 0.5 : 0;
+    this.gaitIn = Math.min(1, this.gaitIn + 0.1);
+    this.moving = true;
+    // 뛸 때는 온몸을 돌리고, 걸을 때는 상대를 본 채 그 방향으로 발을 옮긴다.
+    const turn = wrap(way * w - this.heading);
+    this.heading = wrap(this.heading + clamp(turn * 0.24, -0.3, 0.3));
+    const rest = wrap(way - this.heading);
+    const [dx, dz] = [Math.sin(rest), Math.cos(rest)];
+
+    const metres = (Math.hypot(f.vx, f.vz) * 60) / M / this.model.scale;
+    const ground = 0.6 - 0.3 * w;
+    const length = (0.84 + 0.18 * w) * g.stride * (0.75 + 0.25 * Math.abs(dz));
+    this.walk = (this.walk + (Math.min(metres, 8.6) * ground * g.pace) / length / 60) % 1;
+    const p = this.walk;
+
+    for (const leg of this.legs) {
+      const u = (p + (leg.side === 'L' ? 0 : 0.5)) % 1;
+      let z: number; let y: number; let pitch: number;
+      const front = 0.5 - 0.08 * w;
+      if (u < ground) {
+        const q = u / ground;
+        z = front - q;
+        // 뒤꿈치부터 딛고, 끝에는 발끝으로 민다.
+        const push = clamp((q - 0.55) / 0.45, 0, 1) ** 1.6;
+        pitch = q < 0.2 ? (-18 + 10 * w) * (1 - q / 0.2) : push * (42 + 16 * w);
+        y = push * (0.1 + 0.03 * w);
+      } else {
+        const q = (u - ground) / (1 - ground);
+        const mix = (k: 0 | 1 | 2) => along(WALK_SWING, q, k) * (1 - w) + along(RUN_SWING, q, k) * w;
+        z = mix(0); y = Math.max(0, mix(1)); pitch = mix(2);
+      }
+      const hip = this.model.base[`leg${leg.side}`].x;
+      const e = this.gaitIn;
+      leg.at.lerp(this.v1.set(hip * (0.95 - 0.35 * w * Math.abs(dz)) + z * length * dx, y, z * length * dz), e);
+      leg.pitch += (pitch * RAD * dz - leg.pitch) * e;
+      leg.weight += (1 - leg.weight) * 0.4;
+    }
+
+    // s: 왼발이 앞이면 1, 뒤면 -1. 골반은 앞발을 따라가고 어깨와 팔은 반대로 돈다.
+    const s = Math.cos((p + 0.02) * TURN);
+    const c = Math.sin(p * TURN);
+    const sway = Math.abs(dz);
+    const r = 0.55 + 0.45 * w;
+    const flow = g.flow * w;
+    const swing = (g.swing * (0.62 + 0.38 * w) - 30 * flow) * sway;
+    const elbow = g.elbow * (0.6 + 0.4 * w) - 30 * w + flow * 62;
+    const arm = g.arm * (0.4 + 0.6 * w) + 34 * flow;
+    const lean = (3 + 13 * w) * g.lean * (dz * 0.8 + 0.2);
+    // 달리기는 딛는 동안 가라앉았다가 차고 오르며, 걷기는 딛은 다리 위를 넘을 때 가장 높다.
+    const beat = Math.cos((p - ground / 2) * 2 * TURN);
+    const y = -0.075 - 0.035 * w + (0.016 * (1 - w) - g.bounce * 0.75 * w) * beat;
+    // 등지고 달아날 때는 고개를 억지로 돌리지 않는다.
+    const look = -this.heading / RAD * (1 - clamp((Math.abs(this.heading) - 1.7) / 0.9, 0, 0.85));
+    const [twist, glance] = [clamp(look * 0.5, -46, 46), clamp(look * 0.5, -56, 56)];
     this.toward({
-      hips: [8 + 18 * lean, s * 10 * r, c * 3],
-      spine: [4 + 5 * lean, -s * 10 * r, 0], chest: [4 + 5 * lean, -s * 16 * r, -c * 3],
-      neck: [-6 - 8 * lean, s * 7 * r, 0], head: [-6 - 8 * lean, s * 9 * r, 0],
-      armL: [arm + s * swing, 0, open], foreL: [elbow + s * 16, 0, 0], handL: [(g.wrist?.[0] ?? -8) + s * 14, 0, 0],
-      armR: [arm - s * swing, 0, -open], foreR: [elbow - s * 16, 0, 0], handR: [(g.wrist?.[1] ?? -8) - s * 14, 0, 0],
-      legL: [-14 - s * step, 0, 3], shinL: [30 + Math.max(0, c) * 78 * r, 0, 0], footL: [8 - s * 18, 0, 0],
-      legR: [-14 + s * step, 0, -3], shinR: [30 + Math.max(0, -c) * 78 * r, 0, 0], footR: [8 + s * 18, 0, 0],
-      y: -0.09 + Math.abs(c) * g.bounce * r, ...(g.gear ? { gear: g.gear } : {}),
-    }, 0.42);
+      hips: [lean, -s * 9 * r * sway, -c * 4 * r - clamp(turn, -1, 1) * 9 * w],
+      spine: [lean * 0.45, s * 11 * r * sway + twist * 0.45, c * 3 * r], chest: [lean * 0.35 + 2, s * 13 * r * sway + twist * 0.55, c * 2 * r],
+      neck: [-lean * 0.7, -s * 7 * r * sway + glance * 0.45, 0], head: [-lean * 0.9, -s * 8 * r * sway + glance * 0.55, 0],
+      armL: [arm + s * swing, 0, g.open + flow * 8], foreL: [elbow + s * 18 * r, 0, 0], handL: [(g.wrist?.[0] ?? -8) + s * 10, 0, 0],
+      armR: [arm - s * swing, 0, -g.open - flow * 8], foreR: [elbow - s * 18 * r, 0, 0], handR: [(g.wrist?.[1] ?? -8) - s * 10, 0, 0],
+      legL: [0, 0, 3], shinL: [20, 0, 0], legR: [0, 0, -3], shinR: [20, 0, 0],
+      stepL: [this.legs[0].at.x, this.legs[0].at.z, this.legs[0].at.y], stepR: [this.legs[1].at.x, this.legs[1].at.z, this.legs[1].at.y],
+      y: this.y, ...(g.gear ? { gear: g.gear } : {}),
+    }, 0.4);
+    this.y += (y - this.y) * 0.6;
   }
 
   /** 맞은 자리로 확 꺾였다가 반대로 살짝 되튕기고 자세를 되찾는다. */
@@ -392,7 +469,7 @@ export class Animator {
       default: {
         const speed = Math.hypot(f.vx, f.vz) / CHARACTERS[f.char]!.runSpeed;
         if (s.phase === 'intro') this.scene(this.style.intro, INTRO - s.phaseT);
-        else if (speed > 0.12) this.run(Math.min(1.15, speed));
+        else if (speed > 0.12) this.run(f, speed);
         else {
           this.toward(POSES[idle], 0.16);
           // 숨쉬기: 무릎, 가슴, 팔이 조금씩 따로 움직인다.
@@ -403,6 +480,7 @@ export class Animator {
         }
       }
     }
+    if (!this.moving) this.gaitIn = 0;
     this.apply();
   }
 
@@ -414,8 +492,14 @@ export class Animator {
     this.air = false;
     this.lean.set(0, 0);
     const u = ULT_POSES[char]!;
-    const beat = Math.floor((t - 150) / 11);
-    const inBeat = (t - 150) % 11;
+    // 피해가 들어가는 프레임에 때리는 자세가 맞아떨어지게 한다. 드문드문 치는 기체는 크게, 촘촘한 기체는 빠르게 친다.
+    const beats = CHARACTERS[char]!.ultimate.beats;
+    const done = beats.filter(([at]) => t >= at - 2).length;
+    const beat = Math.max(0, done - 1);
+    const since = done ? t - beats[beat]![0] + 2 : 99;
+    const near = done < beats.length ? beats[done]![0] - t : 99;
+    const inBeat = since < 9 || near > 14 ? 5 : 0;
+    const count = done && since < Math.min(9, near + since - 4) ? beat : done;
     if (!attacker) {
       const cycle = (['hurtJawL', 'hurtGut', 'hurtJawR', 'hurtFace'] as const)[((beat % 4) + 4) % 4]!;
       this.toward(POSES[t > 316 ? 'flung' : t > 252 ? 'dizzy' : t > 160 ? cycle : 'hurtFace'], t > 316 ? 0.5 : t > 252 ? 0.12 : inBeat < 5 ? 0.6 : 0.3);
@@ -426,10 +510,10 @@ export class Animator {
     } else if (t < 64) this.toward(POSES[this.style.idle], 0.2);
     else if (t < 150) this.scene(this.style.awaken, t < 104 ? 0 : t - 88);
     else if (t < 252) {
-      const [wind, hit] = u.flurry[beat % u.flurry.length]!;
-      const pose = POSES[inBeat < 4 ? wind : hit] as Pose;
+      const [wind, hit] = u.flurry[count % u.flurry.length]!;
+      const pose = POSES[count === done || inBeat < 4 ? wind : hit] as Pose;
       this.toward(pose, 0.68);
-      if (inBeat >= 4) this.touch(pose, STRIKE_GAP / M);
+      if (count !== done) this.touch(pose, STRIKE_GAP / M);
     } else if (t < 316) this.toward(POSES[u.wind], 0.1);
     else {
       this.toward(POSES[u.last], 0.7);
