@@ -17,6 +17,8 @@
 - 배포 주소(예정): https://ppssww0322-web.github.io/gangcheol-resonance/
 - 제목 글꼴로 Black Han Sans(무료, OFL)를 추가했다.
 
+- 참고 영상은 분석 도구로 정리해 `docs/REFERENCE.md`에 적었다. 1단계 수치의 출발점으로 쓴다.
+
 ## 남은 문제
 - [ ] 저장소 Settings → Pages → Source를 "GitHub Actions"로 켜야 배포된다(사용자만 가능).
 - [ ] 배포 주소에서 타이틀 화면 확인

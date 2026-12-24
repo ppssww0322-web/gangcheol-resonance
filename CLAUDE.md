@@ -1,6 +1,7 @@
 # 강철공명 — 3D 로봇 대전 격투 웹 게임
 
 **작업 전에 `docs/SPEC.md`(기준 문서)와 `docs/PROGRESS.md`(진행 상황)를 먼저 읽는다.**
+전투 수치를 정할 때는 `docs/REFERENCE.md`(참고 영상 분석)도 본다.
 SPEC.md는 사용자가 준 원문이므로 고치지 않는다. 바뀐 결정은 PROGRESS.md에 적는다.
 
 ## 현재 단계
