@@ -191,7 +191,8 @@ function tryEscape(s: BattleState, i: number, held: number): boolean {
 function startMove(s: BattleState, i: number, id: string): void {
   const f = s.fighters[i]!;
   const move = MOVES[id]!;
-  f.ki -= move.cost ?? 0;
+  if (id === charOf(f).ult) f.burst -= B.BURST_MISS;
+  else f.ki -= move.cost ?? 0;
   f.move = id;
   f.hitMask = 0;
   f.connected = 0;
@@ -200,15 +201,16 @@ function startMove(s: BattleState, i: number, id: string): void {
   emit(s, move.cost ? 'skill' : 'swing', i, f, move.cost ?? 0, id, f.facing);
 }
 
-/** 버튼으로 쓰는 기술(스킬·필살기). 기력이 모자라면 못 쓴다. */
+/** 버튼으로 쓰는 기술. 스킬은 기력, 필살기는 필살기 게이지가 모자라면 못 쓴다. */
 function trySpecial(s: BattleState, i: number): boolean {
   const f = s.fighters[i]!;
   const c = charOf(f);
   const id = f.buf === BTN.skill1 ? c.skills[0] : f.buf === BTN.skill2 ? c.skills[1] : f.buf === BTN.ult ? c.ult : '';
   if (!id) return false;
   f.buf = 0;
-  if (f.ki < (MOVES[id]!.cost ?? 0)) {
-    emit(s, 'nope', i, f);
+  const isUlt = id === c.ult;
+  if (isUlt ? f.burst < B.MAX_BURST : f.ki < (MOVES[id]!.cost ?? 0)) {
+    emit(s, 'nope', i, f, 0, isUlt ? 'ult' : '');
     return false;
   }
   startMove(s, i, id);
@@ -892,6 +894,10 @@ function applyHit(s: BattleState, by: number, hit: Hit, src: { x: number; z: num
   a.maxCombo = Math.max(a.maxCombo, v.comboHits);
   a.ki = Math.min(B.MAX_KI, a.ki + B.KI_ON_HIT);
   v.ki = Math.min(B.MAX_KI, v.ki + B.KI_ON_HURT);
+  if (!hit.ult) {
+    a.burst = Math.min(B.MAX_BURST, a.burst + div(damage, B.BURST_DEALT));
+    v.burst = Math.min(B.MAX_BURST, v.burst + div(damage, B.BURST_TAKEN));
+  }
   v.sinceHit = 0;
   if (v.st === 'break') v.guard = B.MAX_GUARD;
   v.move = '';
@@ -923,6 +929,7 @@ function applyHit(s: BattleState, by: number, hit: Hit, src: { x: number; z: num
 
   if (hit.ult && v.hp > 0) {
     s.cut = { who: by, t: 0 };
+    a.burst = 0;
     // 컷신의 주먹과 발이 닿도록 상대 앞에 세운다.
     a.x = v.x - div(cos(yaw) * B.STRIKE_GAP, ONE);
     a.z = v.z - div(sin(yaw) * B.STRIKE_GAP, ONE);
@@ -979,6 +986,7 @@ function judge(s: BattleState): void {
   if (s.training) {
     for (const f of s.fighters) {
       f.ki = B.MAX_KI;
+      f.burst = B.MAX_BURST;
       f.sub = B.MAX_SUB;
       if (!isHurt(f) && f.st !== 'down') f.hp = B.MAX_HP;
     }

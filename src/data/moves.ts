@@ -33,7 +33,7 @@ const CORE: Readonly<Record<string, Move>> = {
   },
   // 스킬 2: 땅을 내리쳐 앞으로 갈라지며 뻗는 바위 줄기. 뛰면 피할 수 있다
   g_skill2: { total: 60, cancel: 46, cost: 250, hits: [], quake: { at: 22, size: 16, ahead: 0.9 * M }, shots: [{ at: 22, kind: 'g_rift', spread: 0 }] },
-  g_ult: { total: 78, cancel: 999, cost: 600, lunge: { from: 22, to: 46, speed: 4800 }, hits: [heavy({ area: 'gut', from: 24, to: 46, damage: 310, reach: 2.2 * M, react: 'stagger', stop: 18, guard: 350, ult: true })] },
+  g_ult: { total: 78, cancel: 999, cost: 1000, lunge: { from: 22, to: 46, speed: 4800 }, hits: [heavy({ area: 'gut', from: 24, to: 46, damage: 310, reach: 2.2 * M, react: 'stagger', stop: 18, guard: 350, ult: true })] },
 
   // ── 유화: 발차기. 한 방은 작지만 빠르고 타수가 많다 ──
   y_l1: { total: 21, cancel: 7, lunge: { from: 1, to: 5, speed: 3300 }, hits: [light({ area: 'gut', feel: 'foot', from: 4, damage: 260, reach: 2.1 * M })] },
@@ -65,7 +65,7 @@ const CORE: Readonly<Record<string, Move>> = {
   },
   // 스킬 2: 불꽃 고리를 차 보낸다. 끝까지 갔다가 되돌아오며 등 뒤에서 또 친다
   y_skill2: { total: 48, cancel: 38, cost: 250, hits: [], shots: [{ at: 17, kind: 'y_hoop', spread: 0 }] },
-  y_ult: { total: 74, cancel: 999, cost: 600, lunge: { from: 20, to: 44, speed: 5000 }, hits: [heavy({ area: 'gut', feel: 'foot', from: 22, to: 44, damage: 340, reach: 2.2 * M, react: 'stagger', stop: 17, guard: 350, ult: true })] },
+  y_ult: { total: 74, cancel: 999, cost: 1000, lunge: { from: 20, to: 44, speed: 5000 }, hits: [heavy({ area: 'gut', feel: 'foot', from: 22, to: 44, damage: 340, reach: 2.2 * M, react: 'stagger', stop: 17, guard: 350, ult: true })] },
 
   // ── 공용 잡기: 붙잡은 뒤 던진다. 가드를 무시하지만 첫 동작이 느리다 ──
   grab: {

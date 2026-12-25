@@ -16,7 +16,7 @@ function ready(a: string, b: string, gap: number, edit?: (s: BattleState) => voi
   const s = run(createBattle({ chars: [a, b] }), none(B.INTRO));
   s.fighters[0].x = 0;
   s.fighters[1].x = gap * B.M;
-  for (const f of s.fighters) f.ki = B.MAX_KI;
+  for (const f of s.fighters) { f.ki = B.MAX_KI; f.burst = B.MAX_BURST; }
   edit?.(s);
   return s;
 }

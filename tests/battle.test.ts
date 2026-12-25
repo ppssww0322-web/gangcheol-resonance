@@ -251,7 +251,7 @@ describe('전투 규칙', () => {
     expect(run(s, mash(12, BTN.melee).map(([a]) => [a, BTN.charge] as const)).fighters[1].st).toBe('stun');
   });
   it('필살기가 맞으면 컷신이 나오고 그동안 시간이 멈춘다', () => {
-    let s = run(ready(3, (r) => { r.fighters[0].ki = B.MAX_KI; }), hold(40, BTN.ult));
+    let s = run(ready(3, (r) => { r.fighters[0].burst = B.MAX_BURST; }), hold(40, BTN.ult));
     expect(s.cut).not.toBeNull();
     const time = s.time;
     const hp = s.fighters[1].hp;
@@ -263,7 +263,7 @@ describe('전투 규칙', () => {
   });
   it('컷신 건너뛰기는 허용된 판에서만 되고 피해는 같다', () => {
     const go = (skippable: number, skip: number) => {
-      let s = run(ready(3, (r) => { r.fighters[0].ki = B.MAX_KI; r.skippable = skippable; }), hold(40, BTN.ult));
+      let s = run(ready(3, (r) => { r.fighters[0].burst = B.MAX_BURST; r.skippable = skippable; }), hold(40, BTN.ult));
       s = run(s, hold(60, skip));
       const during = s.cut !== null;
       return { during, hp: run(s, none(400)).fighters[1].hp };
@@ -271,6 +271,24 @@ describe('전투 규칙', () => {
     expect(go(0, BTN.skip).during).toBe(true);
     expect(go(1, BTN.skip).during).toBe(false);
     expect(go(1, BTN.skip).hp).toBe(go(0, 0).hp);
+  });
+  it('필살기 게이지는 0에서 시작해 싸움으로만 차고, 기력이 가득해도 대신 쓸 수 없다', () => {
+    const idle = run(ready(8), hold(600, BTN.charge));
+    expect(idle.fighters[0].ki).toBe(B.MAX_KI);
+    expect(idle.fighters[0].burst).toBe(0);
+    const tried = trace(idle, hold(40, BTN.ult));
+    expect(tried.seen).toContain('nope');
+    expect(tried.seen).not.toContain('skill');
+    const fought = run(ready(1.5), mash(60, BTN.melee));
+    expect(fought.fighters[0].burst).toBeGreaterThan(fought.fighters[1].burst);
+    expect(fought.fighters[1].burst).toBeGreaterThan(0);
+  });
+  it('필살기는 맞으면 게이지를 모두 쓰고, 막히거나 빗나가면 절반이 남는다', () => {
+    const full = (foe: number) => run(ready(3, (r) => { r.fighters[0].burst = B.MAX_BURST; }), hold(100, BTN.ult, foe));
+    expect(full(0).fighters[0].burst).toBe(0);
+    const blocked = full(BTN.guard);
+    expect(blocked.cut).toBeNull();
+    expect(blocked.fighters[0].burst).toBe(B.MAX_BURST - B.BURST_MISS);
   });
   it('각성은 체력 35% 이하에서 한 번만 되고 15초 뒤 끝난다', () => {
     expect(run(ready(8), hold(5, BTN.awaken)).fighters[0].awaken).toBe(0);

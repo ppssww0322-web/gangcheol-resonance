@@ -133,6 +133,7 @@ async function touch(browser, server) {
   check(both.on && Math.hypot(both.me.x - before.x, both.me.z - before.z) > 500, '터치: 이동하면서 동시에 공격');
   await send('touchEnd', [melee]); // 목록에 적은 손가락만 뗀다
 
+  const at = { dash: await box('dash'), melee: await box('melee'), ult: await box('ult') };
   const begun = Date.now();
   let awakened = false;
   for (let i = 0; ; i++) {
@@ -140,16 +141,19 @@ async function touch(browser, server) {
     if (!s || s.phase === 'over' || Date.now() - begun > 260000) break;
     const gap = Math.hypot(s.me.x - s.foe.x, s.me.z - s.foe.z) / 10000;
     let name = gap > 4 ? 'dash' : 'melee';
-    if (s.me.ki >= 600 && gap < 3 && i % 6 === 0) name = 'ult';
+    if (s.me.burst >= 1000 && gap < 3 && i % 6 === 0) name = 'ult';
     if (await page.locator('.tb-awaken').isVisible()) { name = 'awaken'; }
     if (s.me.awaken > 0 && !awakened) { awakened = true; await shot('phone-awaken'); }
-    const at = await box(name);
-    if (!at) continue;
-    const p = { ...at, id: 3 };
-    await send('touchStart', [tilted, p]);
-    await page.waitForTimeout(45);
-    await send('touchEnd', [p]);
-    await page.waitForTimeout(45);
+    const spot = name === 'awaken' ? await box(name) : at[name];
+    if (!spot) continue;
+    const p = { ...spot, id: 3 };
+    // 연타는 사람 손처럼 끊지 않고 누른다. 이 작업 환경은 화면이 느려서 한 번마다 상태를 읽으면 콤보가 끊긴다.
+    for (let n = name === 'melee' ? 5 : 1; n > 0; n--) {
+      await send('touchStart', [tilted, p]);
+      await page.waitForTimeout(45);
+      await send('touchEnd', [p]);
+      await page.waitForTimeout(45);
+    }
   }
   await send('touchEnd', []);
   await page.waitForSelector('#result:visible', { timeout: 20000 });

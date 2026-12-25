@@ -69,7 +69,7 @@ export interface Move {
   readonly armor?: { readonly from: number; readonly to: number };
   /** 땅 깨기 연출: at 프레임에 앞쪽 ahead 거리의 바닥이 size(m×10)만큼 부서진다. 피해는 hits가 정한다. */
   readonly quake?: { readonly at: number; readonly size: number; readonly ahead: number };
-  /** 기력 소모. */
+  /** 기력 소모(필살기는 필살기 게이지). */
   readonly cost?: number;
 }
 

@@ -144,7 +144,13 @@ kbd { display: inline-block; min-width: 28px; padding: 3px 8px; margin-right: 4p
 .foe .ki { margin-left: auto; }
 .ki-fill { height: 100%; transform-origin: left; background: #4f8f96; box-shadow: inset 0 0 0 1.5px var(--ink); }
 .ki-fill.full { background: var(--glow); }
-.foe .ki-fill { transform-origin: right; }
+.foe .ki-fill, .foe .burst-fill { transform-origin: right; }
+.burst { height: clamp(7px, 0.8vw, 11px); width: 74%; margin-top: 3px; background: var(--ink); }
+.foe .burst { margin-left: auto; }
+.burst-fill { height: 100%; transform-origin: left; background: #a8741d; box-shadow: inset 0 0 0 1.5px var(--ink); }
+.burst.full .burst-fill { background: #ffc640; animation: burst 0.7s ease-in-out infinite alternate; }
+@keyframes burst { to { background: #fff1c2; } }
+@media (prefers-reduced-motion: reduce) { .burst.full .burst-fill { animation: none; } }
 .row { display: flex; align-items: center; gap: 5px; margin-top: 5px; }
 .foe .row { flex-direction: row-reverse; }
 .sub { width: clamp(15px, 1.7vw, 24px); height: clamp(12px, 1.3vw, 18px); background: var(--ink); padding: 2px; transform: skewX(-14deg); }

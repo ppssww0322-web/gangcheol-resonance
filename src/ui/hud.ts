@@ -1,5 +1,5 @@
 import { ASSISTS } from '../data/assists';
-import { AWAKEN_HP, HP_BAR, MAX_HP, MAX_KI, SUB_BAR } from '../data/battle';
+import { AWAKEN_HP, HP_BAR, MAX_BURST, MAX_HP, MAX_KI, SUB_BAR } from '../data/battle';
 import { CHARACTERS } from '../data/characters';
 import { MOVES } from '../data/moves';
 import type { ButtonName } from '../sim/input';
@@ -13,9 +13,9 @@ const el = (cls: string, parent: Element, text = ''): HTMLElement => {
   return d;
 };
 
-interface Side { root: HTMLElement; front: HTMLElement; ghost: HTMLElement; bar: HTMLElement; ki: HTMLElement; subs: HTMLElement[]; assists: HTMLElement[]; combo: HTMLElement; count: HTMLElement; damage: HTMLElement; lag: number; shown: number; hold: number }
+interface Side { root: HTMLElement; front: HTMLElement; ghost: HTMLElement; bar: HTMLElement; ki: HTMLElement; burst: HTMLElement; subs: HTMLElement[]; assists: HTMLElement[]; combo: HTMLElement; count: HTMLElement; damage: HTMLElement; lag: number; shown: number; hold: number }
 
-/** 체력, 기력, 시간, 콤보 숫자 표시. 내 정보는 항상 왼쪽에 둔다. */
+/** 체력, 기력, 필살기 게이지, 시간, 콤보 숫자 표시. 내 정보는 항상 왼쪽에 둔다. */
 export class Hud {
   readonly root = document.createElement('div');
   private readonly sides: [Side, Side];
@@ -58,6 +58,7 @@ export class Hud {
     const ghost = el('hp-ghost', hp);
     const front = el('hp-front', hp);
     const ki = el('ki-fill', el('ki', info));
+    const burst = el('burst-fill', el('burst', info));
     const row = el('row', info);
     const subs = [0, 1, 2, 3].map(() => el('sub-fill', el('sub', row)));
     const assists = allies.map((id) => {
@@ -68,7 +69,7 @@ export class Hud {
     const combo = el(`combo ${cls}`, this.root);
     const count = el('count', combo);
     const damage = el('damage', combo);
-    return { root, front, ghost, bar: back, ki, subs, assists, combo, count, damage, lag: MAX_HP, shown: 0, hold: 0 };
+    return { root, front, ghost, bar: back, ki, burst, subs, assists, combo, count, damage, lag: MAX_HP, shown: 0, hold: 0 };
   }
 
   say(text: string, frames = 70): void {
@@ -86,6 +87,7 @@ export class Hud {
       if (e.k === 'start') this.say('시작!', 42);
       if (e.k === 'overtime') this.say('연장전: 먼저 맞으면 패배', 110);
       if (e.k === 'ko') this.say(s.winner === 2 ? '동시 파괴' : '격파!', 150);
+      if (e.k === 'nope' && e.id === 'ult' && e.who === this.human) this.say('싸워서 필살기 게이지를 채우세요', 60);
       if (e.k === 'break') { this.flash.className = `flash crack${this.calm ? ' calm' : ''}`; void this.flash.offsetWidth; this.flash.classList.add('go'); }
     }
     if (s.phase === 'over' && s.phaseT === 200 && s.time <= 0) this.say(s.winner === 2 ? '무승부' : '시간 종료', 120);
@@ -105,7 +107,9 @@ export class Hud {
       ui.root.classList.toggle('danger', f.hp * 100 <= MAX_HP * AWAKEN_HP);
       ui.root.classList.toggle('awake', f.awaken > 0);
       ui.ki.style.transform = `scaleX(${f.ki / MAX_KI})`;
-      ui.ki.classList.toggle('full', f.ki >= 600);
+      ui.ki.classList.toggle('full', f.ki >= MOVES[CHARACTERS[f.char]!.skills[0]]!.cost!);
+      ui.burst.style.transform = `scaleX(${f.burst / MAX_BURST})`;
+      ui.burst.parentElement!.classList.toggle('full', f.burst >= MAX_BURST);
       ui.subs.forEach((b, k) => {
         const v = Math.max(0, Math.min(1, (f.sub - k * SUB_BAR) / SUB_BAR));
         b.style.transform = `scaleY(${v})`;
@@ -156,7 +160,8 @@ export class Hud {
     };
     set('skill1', me.ki >= MOVES[c.skills[0]]!.cost!);
     set('skill2', me.ki >= MOVES[c.skills[1]]!.cost!);
-    set('ult', me.ki >= MOVES[c.ult]!.cost!);
+    set('ult', me.burst >= MAX_BURST);
+    buttons.get('ult')!.style.setProperty('--full', `${(me.burst / MAX_BURST) * 100}%`);
     set('sub', me.sub >= SUB_BAR);
     const canAwaken = !me.awakenUsed && me.hp * 100 <= MAX_HP * AWAKEN_HP;
     set('awaken', canAwaken, !canAwaken);

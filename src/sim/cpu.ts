@@ -1,4 +1,4 @@
-import { AWAKEN_HP, DASH_COST, ESCAPE_COST, LATE, STEP_COST, M, MAX_HP, SUB_BAR } from '../data/battle';
+import { AWAKEN_HP, DASH_COST, MAX_BURST, ESCAPE_COST, LATE, STEP_COST, M, MAX_HP, SUB_BAR } from '../data/battle';
 import { CPU_LEVELS, type CpuLevelId } from '../data/cpu';
 import { CHARACTERS } from '../data/characters';
 import { MOVES } from '../data/moves';
@@ -96,7 +96,7 @@ export function cpuInput(m: CpuMemory, s: BattleState, side: number): number {
       if (me.move.endsWith('_launch') && roll(lv.extend)) return out(BTN.jump);
       const ender = /_(neutral|push|a3|skill1|sweep|charged|quake)$/.test(me.move);
       if ((ender || me.move.endsWith('_pull')) && roll(lv.extend)) {
-        if (me.ki >= 700 && !ender && roll(60)) return out(BTN.ult);
+        if (me.burst >= MAX_BURST && !ender && roll(60)) return out(BTN.ult);
         if (me.ki >= 350 && roll(50)) return out(skillFor('near'));
         if (me.ki >= DASH_COST && !me.move.endsWith('_pull')) return out(BTN.dash, 0, 0);
       }
@@ -179,7 +179,8 @@ export function cpuInput(m: CpuMemory, s: BattleState, side: number): number {
       m.holdT = 9;
       return packInput(BTN.guard);
     }
-    if (me.ki >= 250 && roll(div(lv.skill, 3))) return out(me.ki >= 750 && pick(2) ? BTN.ult : skillFor('near'));
+    if (me.burst >= MAX_BURST && roll(div(lv.skill, 3))) return out(BTN.ult);
+    if (me.ki >= 250 && roll(div(lv.skill, 3))) return out(skillFor('near'));
     m.power = 0;
     m.thinkT = 2;
     return out(BTN.melee, 0, 0);

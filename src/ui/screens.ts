@@ -149,7 +149,7 @@ export function buildHelp(settings: Settings, back: () => void): void {
       ${row(k('sub'), '잔상 회피', '맞은 직후 누르면 상대 뒤로 이동. 회피 칸 1개')}
       ${row(k('charge'), '기력 충전', '누르고 있는 동안 찬다. 무방비')}
       ${row(k('skill1') + k('skill2'), '스킬', '기체마다 두 가지. 기력을 쓴다. 아래 표를 보세요')}
-      ${row(k('ult'), '필살기', '기력 60%. 첫 타가 맞으면 컷신')}
+      ${row(k('ult'), '필살기', '필살기 게이지가 가득 차면 쓴다. 게이지는 때리거나 맞아야만 찬다. 빗나가면 절반이 남는다')}
       ${row(k('awaken'), '각성', '체력 35% 이하에서 한 번, 15초')}
       ${row(k('assist1') + k('assist2'), '지원', '고른 두 기가 나타나 자기 스킬 1을 쓰고 돌아간다')}
     </table>
@@ -192,7 +192,7 @@ export function buildLearned(fight: () => void, again: () => void, back: () => v
   const root = $('#finale');
   root.innerHTML = `
     <h2>다 배웠어요</h2>
-    <p>기력이 모자라면 충전, 위험하면 회피를 쓰세요. 나머지 조작은 첫 화면의 조작법에 있어요.</p>
+    <p>필살기 게이지는 싸워야만 차요. 기력이 모자라면 충전, 위험하면 회피를 쓰세요. 나머지 조작은 첫 화면의 조작법에 있어요.</p>
     <nav><button class="ink big go">배틀 하러 가기</button><button class="line again">한 번 더</button><button class="line home">타이틀로</button></nav>`;
   $('.go', root).onclick = fight;
   $('.again', root).onclick = again;

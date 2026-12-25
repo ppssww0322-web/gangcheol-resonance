@@ -109,6 +109,9 @@
 .tb-melee::before { background-image: url('./brush/ring-paper.webp'), url('./brush/blot-ink.webp'); }
 .tb.ready::before { background-image: url('./brush/ring-glow.webp'), url('./brush/blot-ink.webp'); }
 .tb-ult.ready::before, .tb-awaken.ready::before { background-image: url('./brush/ring-paper.webp'), url('./brush/blot-rust.webp'); }
+/* 필살기 단추: 게이지가 차오르는 만큼 아래에서부터 금빛으로 물든다. */
+.tb-ult:not(.on, .ready) { opacity: 0.85; }
+.tb-ult:not(.on, .ready)::before { background: linear-gradient(to top, #a8741d var(--full, 0%), #15191c var(--full, 0%)); -webkit-mask: url('./brush/blot-ink.webp') center / 100% 100% no-repeat; mask: url('./brush/blot-ink.webp') center / 100% 100% no-repeat; }
 .tb.on { background: none; text-shadow: none; }
 .tb.on::before { background-image: url('./brush/blot-glow.webp'); }
 .stick { border: 0; background: url('./brush/ring-paper.webp') center / 100% 100% no-repeat, radial-gradient(circle, rgb(21 25 28 / 34%) 60%, transparent 62%); }

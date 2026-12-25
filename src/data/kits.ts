@@ -6,7 +6,7 @@ import type { Hit, Move, ProjectileKind } from './types';
 /** 필살기 첫 타. 닿으면 컷신으로 넘어간다. */
 const ult = (o: Partial<Hit> & { speed?: number; at?: number; gap?: number }): Move => {
   const { speed = 4900, at = 23, gap, ...hit } = o;
-  return { total: at + 53, cancel: 999, cost: 600, lunge: { from: at - 2, to: at + 22, speed }, ...(gap ? { gap } : {}), hits: [heavy({ area: 'gut', from: at, to: at + 22, damage: 320, reach: 2.2 * M, react: 'stagger', stop: 18, guard: 350, ult: true, ...hit })] };
+  return { total: at + 53, cancel: 999, cost: 1000, lunge: { from: at - 2, to: at + 22, speed }, ...(gap ? { gap } : {}), hits: [heavy({ area: 'gut', from: at, to: at + 22, damage: 320, reach: 2.2 * M, react: 'stagger', stop: 18, guard: 350, ult: true, ...hit })] };
 };
 const shot = (kind: string, at: number, total: number, spreads: readonly number[] = [0]): Move => ({ total, cancel: at + 5, hits: [], shots: spreads.map((spread) => ({ at, kind, spread })) });
 

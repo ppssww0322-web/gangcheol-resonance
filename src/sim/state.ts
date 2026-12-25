@@ -18,7 +18,10 @@ export interface Fighter {
   facing: number;
   /** 카메라와 조작의 기준 방향. 상대 쪽을 부드럽게 따라간다. */
   camYaw: number;
-  hp: number; ki: number; sub: number; guard: number; guardWait: number;
+  hp: number; ki: number;
+  /** 필살기 게이지. */
+  burst: number;
+  sub: number; guard: number; guardWait: number;
   st: FighterState;
   /** 현재 상태가 된 뒤 지난 프레임. */
   t: number;
@@ -118,7 +121,7 @@ export interface BattleOptions {
 function createFighter(char: string, x: number, facing: number, tough: number): Fighter {
   return {
     char, x, y: 0, z: 0, vx: 0, vy: 0, vz: 0, facing, camYaw: facing,
-    hp: MAX_HP, ki: START_KI, sub: MAX_SUB, guard: MAX_GUARD, guardWait: 0,
+    hp: MAX_HP, ki: START_KI, burst: 0, sub: MAX_SUB, guard: MAX_GUARD, guardWait: 0,
     st: 'free', t: 0, move: '', hitMask: 0, connected: 0, lean: 0, after: 0, afterT: 0, esc: 0, dashIn: 0, stun: 0, inv: 0, grit: 0, locked: 0, jumps: 0,
     held: 0, buf: 0, bufT: 0, subT: 0, comboHits: 0, comboDamage: 0, comboT: 0, sinceHit: 0, walled: 0,
     awaken: 0, awakenUsed: 0, cd1: 0, cd2: 0, maxCombo: 0, tough,

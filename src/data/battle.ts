@@ -28,6 +28,16 @@ export const KI_CHARGE = 8;
 /** 때렸을 때 / 맞았을 때 얻는 기력. */
 export const KI_ON_HIT = 14;
 export const KI_ON_HURT = 9;
+/**
+ * 필살기 게이지. 기력과 따로 돌고, 충전 버튼이나 시간으로는 차지 않는다. 싸움으로만 찬다.
+ * 상대 체력을 BURST_DEALT만큼 깎으면 1칸(1000 중 1), 내 체력이 BURST_TAKEN만큼 깎이면 1칸. 값을 올리면 필살기가 드물어진다.
+ * 필살기 자체의 피해로는 차지 않는다.
+ */
+export const MAX_BURST = 1000;
+export const BURST_DEALT = 24;
+export const BURST_TAKEN = 48;
+/** 필살기가 빗나가거나 막혔을 때 잃는 양. 맞으면 모두 쓴다. */
+export const BURST_MISS = 500;
 /** 회피 한 칸이 차는 시간(12초). 줄이면 회피가 잦아지고 콤보가 짧아진다. */
 export const SUB_BAR = 12 * 60;
 export const MAX_SUB = SUB_BAR * 4;

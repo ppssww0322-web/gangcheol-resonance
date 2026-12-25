@@ -48,7 +48,7 @@ describe('나쁜 상대 막기', () => {
     let shots = 0;
     for (const [f, pair] of randomInputs(77, 3000).entries()) {
       // 기력을 채우고 체력을 낮춰 필살기, 각성, 지원까지 골고루 나오게 한다.
-      if (f % 60 === 0) for (const x of s.fighters) { x.ki = 1000; if (f < 2400) x.hp = 4000; }
+      if (f % 60 === 0) for (const x of s.fighters) { x.ki = 1000; x.burst = 1000; if (f < 2400) x.hp = 4000; }
       s = step(s, ...pair);
       shots += s.projectiles.length;
       const text = JSON.stringify(s);
