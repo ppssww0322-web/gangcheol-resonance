@@ -5,6 +5,7 @@
 const { chromium } = require('playwright');
 const { readFileSync } = require('node:fs');
 const mode = process.argv[2] ?? 'direct';
+const live = process.env.LIVE; // 주소를 주면 시험용이 아니라 실제 Firebase로 확인한다
 const shots = process.env.SHOTS; // 화면을 크게 찍는다(느림)
 const ends = shots ?? process.env.ENDS; // 결과 화면만 찍는다
 const ns = `t${mode}${Date.now()}`;
@@ -12,8 +13,8 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 let bad = 0;
 const ok = (v, name) => { if (!v) bad++; console.log(`${v ? '통과' : '실패'}  ${name}`); };
 (async () => {
-  await fetch(`http://127.0.0.1:9100/.settings/rules.json?ns=${ns}`, { method: 'PUT', headers: { authorization: 'Bearer owner' }, body: readFileSync(`${__dirname}/../firebase/database.rules.json`) });
-  const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-features=WebRtcHideLocalIpsWithMdns'] });
+  if (!live) await fetch(`http://127.0.0.1:9100/.settings/rules.json?ns=${ns}`, { method: 'PUT', headers: { authorization: 'Bearer owner' }, body: readFileSync(`${__dirname}/../firebase/database.rules.json`) });
+  const browser = await chromium.launch({ ...(live && process.env.HTTPS_PROXY ? { proxy: { server: process.env.HTTPS_PROXY, bypass: 'localhost,127.0.0.1' } } : {}), args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-features=WebRtcHideLocalIpsWithMdns'] });
   const errors = [];
   const open = async (nick, sim) => {
     const ctx = await browser.newContext({ viewport: shots ? { width: 844, height: 390 } : { width: 568, height: 320 } });
@@ -21,12 +22,12 @@ const ok = (v, name) => { if (!v) bad++; console.log(`${v ? '통과' : '실패'}
     page.on('pageerror', (e) => errors.push(`${nick}: ${e.message}`));
     page.on('console', (m) => { if (/어긋|permission_denied/i.test(m.text())) errors.push(`${nick}: ${m.text()}`); });
     await page.addInitScript(([ns, nick, sim, light]) => {
-      localStorage.setItem('gangcheol.testbase', JSON.stringify({ port: 9100, ns }));
+      if (ns) localStorage.setItem('gangcheol.testbase', JSON.stringify({ port: 9100, ns }));
       localStorage.setItem('gangcheol.nick.v1', nick);
       if (light) localStorage.setItem('gangcheol.settings.v1', JSON.stringify({ quality: 'low', calm: true }));
       if (sim) window.__netSim = sim;
-    }, [ns, nick, sim, !shots]);
-    await page.goto('http://localhost:4188/');
+    }, [live ? '' : ns, nick, sim, !shots]);
+    await page.goto(live ?? 'http://localhost:4188/');
     await page.click('#gate');
     await page.click('[data-go=online]');
     await page.waitForFunction(() => document.querySelector('#online .note')?.textContent === '', null, { timeout: 20000 });
@@ -142,7 +143,7 @@ const ok = (v, name) => { if (!v) bad++; console.log(`${v ? '통과' : '실패'}
   }
   ok(errors.length === 0, `오류 없음 ${[...new Set(errors)].slice(0, 5).join(' | ')}`);
   await browser.close();
-  const left = await (await fetch(`http://127.0.0.1:9100/.json?ns=${ns}`, { headers: { authorization: 'Bearer owner' } })).json();
+  const left = live ? null : await (await fetch(`http://127.0.0.1:9100/.json?ns=${ns}`, { headers: { authorization: 'Bearer owner' } })).json();
   await wait(1500);
   console.log('      남은 데이터', JSON.stringify(Object.keys(left ?? {})));
   console.log(bad ? `실패 ${bad}개` : `온라인 확인(${mode}) 모두 통과`);

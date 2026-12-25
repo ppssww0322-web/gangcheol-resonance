@@ -5,7 +5,7 @@
 SPEC.md는 사용자가 준 원문이므로 고치지 않는다. 바뀐 결정은 PROGRESS.md에 적는다.
 
 ## 현재 단계
-- 0~6단계 완료. 지금은 7단계(온라인): 코드와 보안 규칙을 만들어 시험용 데이터베이스에서 확인했다. 사용자가 콘솔에 규칙을 붙여넣은 뒤 `src/net/config.ts`에 설정값을 넣어 배포한다(그 전에는 null, 온라인 버튼 숨김). 대사를 쓸 때는 `docs/STORY.md`의 말투와 규칙을 지킨다. 새 동작도 1차 피드백(꺾이는 관절, 갈라지는 연타, 덤블링·회전, 땅 깨기)을 지킨다. 타격음 손보기는 8단계.
+- 0~6단계 완료. 지금은 7단계(온라인): 보안 규칙이 적용됐고 온라인을 배포했다. 사용자가 실제 폰과 PC로 붙어 본 의견을 기다린다. 대사를 쓸 때는 `docs/STORY.md`의 말투와 규칙을 지킨다. 새 동작도 1차 피드백(꺾이는 관절, 갈라지는 연타, 덤블링·회전, 땅 깨기)을 지킨다. 타격음 손보기는 8단계.
 - 한 단계가 끝나면 테스트 → 커밋 → 푸시 → PROGRESS.md 갱신 → 15줄 이내 보고 → 멈춤. 사용자가 "다음"이라고 해야 이어간다.
 - 1단계(재미)와 2단계(디자인)는 사용자 승인 없이 넘어가지 않는다.
 
@@ -46,7 +46,7 @@ SPEC.md는 사용자가 준 원문이므로 고치지 않는다. 바뀐 결정�
 | `node scripts/check-arcade.cjs <주소> gangrim,yuhwa` | 고른 기체로 아케이드 8전과 엔딩까지 진행 확인(먼저 build와 `npx vite preview`) |
 | `node scripts/check-story.cjs <주소> main:1-15` | 본편을 대사까지 모두 넘겨 진행 확인(main:1-5처럼 나눠 동시에 돌려도 됨). 기체별 이야기는 `main:…` 대신 `gangrim,yuhwa` |
 | `node scripts/check-rules.mjs` | 보안 규칙 허용·거부 확인(먼저 Firebase 데이터베이스 에뮬레이터를 9100번에 띄움) |
-| `node scripts/check-online.cjs direct` | 브라우저 3개로 대전·관전 결과 비교(에뮬레이터와 `npx vite preview --port 4188` 필요). `lag` 지연·유실, `relay` 중계, `drop` 도중 이탈, `lobby` 방 찾기 |
+| `node scripts/check-online.cjs direct` | 브라우저 3개로 대전·관전 결과 비교(에뮬레이터와 `npx vite preview --port 4188` 필요). `lag` 지연·유실, `relay` 중계, `drop` 도중 이탈, `lobby` 방 찾기. 앞에 `LIVE=<주소>`를 붙이면 실제 Firebase로 확인 |
 | `node scripts/shot-roster.cjs` | 12기 실루엣·색 비교 이미지(먼저 build) |
 
 Playwright는 작업 환경에 미리 설치된 것을 쓴다(package.json에 넣지 않음).
