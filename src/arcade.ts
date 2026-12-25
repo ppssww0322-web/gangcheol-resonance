@@ -1,6 +1,7 @@
 import type { CpuLevelId } from './data/cpu';
 import { CHARACTER_IDS } from './data/characters';
 import { homeOf, type StageId } from './data/stages';
+import { keepSaves } from './keep';
 
 /** 아케이드 8전의 난이도. 6전은 라이벌전, 8전은 최종전이다. */
 export const ARCADE_LEVELS: readonly CpuLevelId[] = ['easy', 'easy', 'easy', 'normal', 'normal', 'normal', 'hard', 'hard'];
@@ -60,6 +61,7 @@ function read(): Saved {
   }
 }
 function write(s: Saved): void {
+  keepSaves();
   try { localStorage.setItem(STORE, JSON.stringify(s)); } catch { /* 저장이 막힌 브라우저에서는 이번 접속 동안만 진행된다. */ }
 }
 export const loadRun = (): ArcadeRun | null => read().run;

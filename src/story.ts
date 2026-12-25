@@ -2,6 +2,7 @@ import type { BattleSetup } from './battle';
 import { BOSS_TOUGH } from './arcade';
 import { CHAPTERS, type Episode, EPISODES } from './data/story/episodes';
 import { TALES } from './data/story/tales';
+import { keepSaves } from './keep';
 
 /**
  * 스토리 모드의 진행. 이야기는 본편('main') 15편과 기체마다 3편씩이다.
@@ -26,6 +27,7 @@ export function loadStory(): StoryProgress {
 export function winEpisode(story: string, at: number): void {
   const now = loadStory();
   const { [MAIN]: done, ...tales } = { ...now, [story]: Math.max(now[story]!, at + 1) };
+  keepSaves();
   try { localStorage.setItem(STORE, JSON.stringify({ done, tales })); } catch { /* 저장이 막힌 브라우저에서는 진행이 남지 않는다. */ }
 }
 
