@@ -102,6 +102,8 @@ export function cpuInput(m: CpuMemory, s: BattleState, side: number): number {
       }
     }
     if (me.connected !== 1 && me.t > move.cancel + 4) return 0;
+    // 뒤로 이어 치기로 했으면 끌어당기기까지 간다.
+    if (m.finisher === 2 && /_(body|low)$/.test(me.move)) return out(BTN.melee, 16, 2);
     if (/_(l[234]|spin|heel)$/.test(me.move)) {
       if (m.finisher === 1) return out(BTN.melee, 0, 2);
       if (m.finisher === 2) return out(BTN.melee, 16, 2);

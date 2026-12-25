@@ -41,12 +41,23 @@ export const DEFAULT_SETTINGS: Settings = {
 
 const STORE = 'gangcheol.settings.v1';
 
+/** 저장된 값 가운데 기본값과 종류가 같은 것만 받아들인다. 망가진 기록 때문에 소리나 조작이 죽지 않게 한다. */
+function mend<T extends object>(base: T, saved: unknown): T {
+  const from = (saved && typeof saved === 'object' ? saved : {}) as Record<string, unknown>;
+  return Object.fromEntries(Object.entries(base).map(([k, v]) => {
+    const s = from[k];
+    if (v && typeof v === 'object') return [k, mend(v as object, s)];
+    return [k, typeof s === typeof v && (typeof s !== 'number' || Number.isFinite(s)) ? s : v];
+  })) as T;
+}
+
 export function loadSettings(): Settings {
   const base = structuredClone(DEFAULT_SETTINGS);
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) base.calm = true;
   try {
-    const saved = JSON.parse(localStorage.getItem(STORE) ?? '{}') as Partial<Settings>;
-    return { ...base, ...saved, keys: { ...base.keys, ...saved.keys }, hitSounds: { ...base.hitSounds, ...saved.hitSounds }, touch: { ...base.touch, ...saved.touch } };
+    const s = mend(base, JSON.parse(localStorage.getItem(STORE) ?? '{}'));
+    const percent = (n: number) => Math.min(100, Math.max(0, n));
+    return { ...s, volume: percent(s.volume), music: percent(s.music), quality: ['low', 'mid', 'high'].includes(s.quality) ? s.quality : base.quality };
   } catch {
     return base;
   }
