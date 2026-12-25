@@ -10,7 +10,7 @@ const root = path.join(__dirname, '..');
 const dist = path.join(root, 'dist');
 const out = path.join(root, 'docs/screenshots');
 const PREFIX = '/gangcheol-resonance/';
-const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.woff': 'font/woff' };
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.woff2': 'font/woff2', '.woff': 'font/woff' };
 
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://x').pathname;

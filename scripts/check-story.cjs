@@ -61,7 +61,7 @@ const check = (ok, text) => { console.log(`${ok ? '통과' : '실패'}  ${text}`
     return rows;
   };
   const progress = (story) => page.evaluate((s) => { const p = JSON.parse(localStorage.getItem('gangcheol.story.v1') ?? '{}'); return (s === 'main' ? p.done : p.tales?.[s]) ?? 0; }, story);
-  const enter = async (story) => { await page.click('[data-go=story]'); await page.click(`#story [data-story=${story}]`); };
+  const enter = async (story) => { if (await page.locator('#gate').isVisible()) await page.click('#gate'); await page.click('[data-go=story]'); await page.click(`#story [data-story=${story}]`); };
 
   for (const [n, [story, from, to]] of jobs.entries()) {
     const all = story === 'main' ? 15 : 3;

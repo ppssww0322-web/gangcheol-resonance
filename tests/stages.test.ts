@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { pitchOf, readTune } from '../src/audio/music';
 import { CHARACTER_IDS } from '../src/data/characters';
-import { SONGS } from '../src/data/music';
+import { type SongId, SONGS } from '../src/data/music';
 import { homeOf, STAGE_IDS, STAGES } from '../src/data/stages';
 
 describe('스테이지', () => {
@@ -16,11 +16,13 @@ describe('스테이지', () => {
   it.each(STAGE_IDS)('%s: 고르는 화면에 쓸 그림이 있다', (id) => expect(existsSync(`public/stages/${id}.jpg`)).toBe(true));
 });
 
+const SONG_IDS = Object.keys(SONGS) as SongId[];
+
 describe('배경 음악', () => {
-  it('10곡의 빠르기와 가락이 모두 다르다', () => {
-    expect(new Set(STAGE_IDS.map((id) => SONGS[id].tune.join())).size).toBe(10);
+  it('12곡의 빠르기와 가락이 모두 다르다', () => {
+    expect(new Set(SONG_IDS.map((id) => SONGS[id].tune.join())).size).toBe(12);
   });
-  it.each(STAGE_IDS)('%s: 악보의 칸 수가 맞고 음이 들리는 범위에 있다', (id) => {
+  it.each(SONG_IDS)('%s: 악보의 칸 수가 맞고 음이 들리는 범위에 있다', (id) => {
     const song = SONGS[id];
     expect(song.tune).toHaveLength(8);
     for (const line of song.tune) {

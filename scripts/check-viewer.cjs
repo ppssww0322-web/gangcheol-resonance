@@ -7,7 +7,7 @@ const { chromium } = require('playwright');
 
 const dist = path.join(__dirname, '../dist');
 const out = path.join(__dirname, '../docs/screenshots');
-const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml' };
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.webp': 'image/webp' };
 let failed = false;
 const check = (ok, text) => { console.log(`${ok ? '통과' : '실패'}  ${text}`); if (!ok) failed = true; };
 

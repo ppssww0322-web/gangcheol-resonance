@@ -1,11 +1,11 @@
-import '@fontsource/east-sea-dokdo/korean-400.css';
-import '@fontsource/east-sea-dokdo/latin-400.css';
 import '@fontsource/hahmlet/korean-400.css';
 import '@fontsource/hahmlet/latin-400.css';
 import '@fontsource/hahmlet/korean-800.css';
 import './viewer.css';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { Music } from '../audio/music';
+import { loadSettings } from '../ui/settings';
 import { CHARACTER_IDS, CHARACTERS } from '../data/characters';
 import { INTRO } from '../data/battle';
 import { MOVES } from '../data/moves';
@@ -251,3 +251,11 @@ renderer.setAnimationLoop((now) => {
 
 /** 자동 검수용 손잡이. */
 Object.assign(window, { __viewer: { choose, look, camera, orbit, renderer, scene, step: (n: number) => { for (let i = 1; i <= n; i++) frame(1 / 60, i === n); }, play: (m: string) => { motion = m; reset(); draw(); }, stop: () => renderer.setAnimationLoop(null), get model() { return model; } } });
+
+// ── 배경 음악 ── 이 화면은 따로 열리는 페이지라 처음 누를 때 소리를 켠다.
+let audio: AudioContext | null = null;
+const music = new Music(() => audio);
+music.setVolume(loadSettings().music);
+void music.play('select');
+for (const on of ['pointerup', 'touchend', 'click', 'keydown']) addEventListener(on, () => { audio ??= new AudioContext(); void audio.resume(); music.wake(); }, true);
+document.addEventListener('visibilitychange', () => { if (document.hidden) void audio?.suspend(); else void audio?.resume(); });

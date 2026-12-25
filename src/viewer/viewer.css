@@ -1,3 +1,5 @@
+/* main.ts에서 따로 불러오면 게임 화면의 스타일 순서가 뒤바뀌므로 여기서 불러온다. */
+@import '../ui/brush.css';
 :root { --ink: #15191c; --paper: #d5d8d3; --mute: #4b5459; --line: rgb(21 25 28 / 22%); --jade: #0f8f80; }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; overflow: hidden; background: var(--paper); color: var(--ink); font: 15px/1.4 'Hahmlet', 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif; -webkit-user-select: none; user-select: none; }
@@ -6,11 +8,11 @@ header { position: fixed; top: max(18px, env(safe-area-inset-top)); left: max(24
 header a { pointer-events: auto; display: inline-block; padding: 10px 0; color: var(--mute); text-underline-offset: 4px; }
 h1 { margin: 2px 0 4px; font: 400 clamp(48px, 8vw, 92px)/0.9 'East Sea Dokdo', sans-serif; }
 #info { margin: 0; max-width: 22em; color: var(--mute); }
-button, .file { min-height: 44px; padding: 0 14px; border: 1px solid var(--line); border-radius: 0; background: rgb(255 255 255 / 34%); color: inherit; font: inherit; cursor: pointer; display: inline-flex; align-items: center; }
-button[aria-pressed='true'] { background: var(--ink); color: #f2f3ef; border-color: var(--ink); }
+button, .file { min-height: 44px; padding: 0 14px; border: 0; --shape: var(--patch); --stroke: rgb(21 25 28 / 13%); --spill: 0; color: inherit; font: inherit; cursor: pointer; display: inline-flex; align-items: center; }
+button[aria-pressed='true'] { --shape: var(--s2); --stroke: var(--ink); --spill: -2px -6px -2px -3px; color: #f2f3ef; }
 button:focus-visible, .file:focus-within, a:focus-visible { outline: 3px solid var(--jade); outline-offset: 2px; }
 #fighters { position: fixed; top: max(18px, env(safe-area-inset-top)); right: max(24px, env(safe-area-inset-right)); display: flex; gap: 6px; }
-#fighters button { font-family: 'Hahmlet', sans-serif; font-weight: 800; font-size: 19px; }
+#fighters button { font: 400 27px/1 'East Sea Dokdo', sans-serif; }
 #motions { position: fixed; right: max(24px, env(safe-area-inset-right)); top: 84px; bottom: 84px; width: 132px; display: flex; flex-direction: column; gap: 4px; overflow-y: auto; scrollbar-width: none; }
 #motions button { flex: none; }
 #options { position: fixed; left: max(24px, env(safe-area-inset-left)); right: max(24px, env(safe-area-inset-right)); bottom: max(18px, env(safe-area-inset-bottom)); display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
@@ -20,7 +22,9 @@ button:focus-visible, .file:focus-within, a:focus-visible { outline: 3px solid v
 #notice { position: fixed; left: 50%; bottom: 84px; translate: -50% 0; margin: 0; padding: 10px 16px; background: var(--ink); color: #f2f3ef; }
 [hidden] { display: none !important; }
 @media (max-height: 480px) {
-  h1 { font-size: 30px; }
+  h1 { font-size: 44px; margin-top: 34px; }
+  #fighters { gap: 2px; }
+  #fighters button { padding: 0 9px; font-size: 24px; }
   header a { padding: 6px 0; }
   #info { font-size: 12px; max-width: 16em; }
   #motions { top: 68px; bottom: 68px; }

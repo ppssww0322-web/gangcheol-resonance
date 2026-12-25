@@ -11,7 +11,7 @@ const { chromium } = require('playwright');
 const root = path.join(__dirname, '..');
 const dist = path.join(root, 'dist');
 const out = path.join(root, 'docs/screenshots');
-const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.woff': 'font/woff' };
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.woff2': 'font/woff2', '.woff': 'font/woff' };
 let failed = false;
 const check = (ok, text) => { console.log(`${ok ? '통과' : '실패'}  ${text}`); if (!ok) failed = true; };
 
@@ -41,6 +41,7 @@ const state = (page, f) => page.evaluate(f);
 async function pc(browser, server) {
   const { page, errors, shot } = await open(browser, server, { viewport: { width: 1280, height: 800 } });
   await shot('title');
+  await page.click('#gate');
   await page.click('[data-go=settings]');
   await page.click('[data-key=melee]');
   await page.keyboard.press('KeyK');
@@ -102,12 +103,14 @@ async function pc(browser, server) {
   await page.waitForFunction(() => window.__music === 'temple', null, { timeout: 15000 });
   await page.keyboard.press('Escape');
   await page.click('.quit');
-  check(await state(page, () => window.__music === null), '배경 음악: 싸울 때 켜지고 나오면 꺼짐');
+  await page.waitForFunction(() => window.__music === 'title', null, { timeout: 15000 });
+  check(true, '배경 음악: 싸울 때는 스테이지 곡, 나오면 첫 화면 곡');
   check(errors.length === 0, `PC 오류 없음 ${errors.join(' | ')}`);
 }
 
 async function touch(browser, server) {
   const { page, errors, shot } = await open(browser, server, { viewport: { width: 844, height: 390 }, isMobile: true, hasTouch: true });
+  await page.tap('#gate');
   await page.tap('[data-go=setup]');
   await page.waitForFunction(() => [...document.querySelectorAll('#setup .card[data-id] img')].every((i) => i.src), null, { timeout: 30000 });
   await shot('phone-setup');

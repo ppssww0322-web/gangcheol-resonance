@@ -1,5 +1,4 @@
-import { SONGS, type Song, type Voice } from '../data/music';
-import type { StageId } from '../data/stages';
+import { type Song, type SongId, SONGS, type Voice } from '../data/music';
 
 const RATE = 32000;
 const hz = (n: number) => 440 * 2 ** ((n - 69) / 12);
@@ -304,11 +303,11 @@ export async function renderSong(song: Song): Promise<AudioBuffer> {
   return loop;
 }
 
-/** 스테이지 음악을 틀고 끈다. */
+/** 배경 음악을 틀고 끈다. */
 export class Music {
-  private readonly songs = new Map<StageId, Promise<AudioBuffer | null>>();
-  private now: { id: StageId; gain: GainNode; source: AudioBufferSourceNode } | null = null;
-  private want: StageId | null = null;
+  private readonly songs = new Map<SongId, Promise<AudioBuffer | null>>();
+  private now: { id: SongId; gain: GainNode; source: AudioBufferSourceNode } | null = null;
+  private want: SongId | null = null;
   private out: GainNode | null = null;
   private volume = 0.5;
   private quiet = 1;
@@ -323,18 +322,27 @@ export class Music {
     if (c && this.out) this.out.gain.setTargetAtTime(this.volume * this.quiet, c.currentTime, 0.15);
   }
 
-  async play(id: StageId): Promise<void> {
-    this.want = id;
-    if (this.now?.id === id) return;
-    this.fade();
+  /** 곡을 미리 만들어 둔다. 소리를 켤 수 있기 전에도 된다. */
+  prepare(id: SongId): Promise<AudioBuffer | null> {
     let song = this.songs.get(id);
     if (!song) {
       song = renderSong(SONGS[id]).catch(() => null);
       this.songs.set(id, song);
-      // 한 곡이 약 8MB라 최근 두 곡만 기억한다.
-      if (this.songs.size > 2) this.songs.delete(this.songs.keys().next().value!);
+      // 한 곡이 약 8~10MB라 메뉴 곡 둘과 가장 최근 스테이지 곡 하나만 기억한다.
+      const old = [...this.songs.keys()].filter((k) => k !== 'title' && k !== 'select' && k !== id);
+      for (const k of old) this.songs.delete(k);
     }
-    const buffer = await song;
+    return song;
+  }
+
+  /** 브라우저는 처음 누르기 전에는 소리를 막는다. 풀리면 기다리던 곡을 튼다. */
+  wake(): void { if (this.want && !this.now) void this.play(this.want); }
+
+  async play(id: SongId): Promise<void> {
+    this.want = id;
+    if (this.now?.id === id) return;
+    this.fade();
+    const buffer = await this.prepare(id);
     const c = this.context();
     if (!buffer || !c || this.want !== id || this.now) return;
     if (!this.out) { this.out = c.createGain(); this.out.gain.value = 0; this.out.connect(c.destination); }
@@ -349,7 +357,7 @@ export class Music {
   }
 
   /** 지금 흐르는 곡. */
-  get playing(): StageId | null { return this.now?.id ?? null; }
+  get playing(): SongId | null { return this.now?.id ?? null; }
 
   stop(): void { this.want = null; this.fade(); }
 

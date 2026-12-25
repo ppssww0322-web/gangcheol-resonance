@@ -7,7 +7,7 @@ const { chromium } = require('playwright');
 
 const dist = path.join(__dirname, '../dist');
 const out = path.join(__dirname, '../docs/screenshots');
-const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml' };
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.webp': 'image/webp' };
 const cast = [['gangrim', '강림'], ['yuhwa', '유화'], ['cheolsan', '철산'], ['seolrin', '설린'], ['heukjo', '흑조'], ['bia', '비아'], ['noejin', '뇌진'], ['mir', '미르'], ['narae', '나래'], ['eunwol', '은월'], ['yeoul', '여울'], ['taehwang', '태황']];
 
 (async () => {

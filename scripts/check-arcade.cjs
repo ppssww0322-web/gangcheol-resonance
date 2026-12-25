@@ -49,6 +49,7 @@ const check = (ok, text) => { console.log(`${ok ? '통과' : '실패'}  ${text}`
     const slow = n === 0;
     try {
       await page.goto(url);
+      await page.click('#gate');
       await page.click('[data-go=arcade]');
       await page.click(`#arcade [data-id=${id}]`);
       await page.click('#arcade .go');
@@ -58,6 +59,7 @@ const check = (ok, text) => { console.log(`${ok ? '통과' : '실패'}  ${text}`
         await page.waitForSelector('#ladder:visible');
         if (slow && i === 2) {
           await page.reload();
+          await page.click('#gate');
           await page.click('[data-go=arcade]');
           check((await page.textContent('#arcade .resume')).includes('3전'), `${id}: 새로고침해도 3전부터 이어서 함`);
           await page.click('#arcade .resume');

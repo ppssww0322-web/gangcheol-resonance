@@ -20,7 +20,7 @@ SPEC.md는 사용자가 준 원문이므로 고치지 않는다. 바뀐 결정�
 | 대화 장면 | `src/render/talkView.ts` 3D와 카메라, `src/render/talkPoses.ts` 서 있는 버릇과 몸짓, `src/ui/talk.ts` 글과 조작, `src/ui/arcadeScreens.ts` 아케이드 화면 |
 | `src/battle.ts` | 한 판 진행(초당 60번 계산 + 화면 그리기 연결) |
 | `src/render/stages/` | 스테이지 10곳. `kit.ts` 짓는 도구(하늘·바닥·안개·날씨·반사), `props.ts` 모양 모음, `sky.ts`·`indoor.ts`·`land.ts` 설계, 이름과 파편 색은 `src/data/stages.ts` |
-| `src/audio/` | `music.ts` 스테이지 음악 합성(악보는 `src/data/music.ts`). 타격음은 `public/sounds/`의 무료 녹음(CC0)을 겹쳐 내고(`sounds.ts` 후보), 기운·버튼 소리는 합성(`sfx.ts`) |
+| `src/audio/` | `music.ts` 스테이지·메뉴 음악 합성(악보는 `src/data/music.ts`). 타격음은 `public/sounds/`의 무료 녹음(CC0)을 겹쳐 내고(`sounds.ts` 후보), 기운·버튼 소리는 합성(`sfx.ts`) |
 | `src/ui/` | HTML/CSS 화면. `controls.ts` 키보드·터치·게임패드, `hud.ts` 체력 표시, `screens.ts` 메뉴, `settings.ts` 설정 저장 |
 | `src/data/` | 캐릭터·스테이지·대사·밸런스 수치. `battle.ts` 공통 규칙, `moves.ts` 강림·유화 기술과 합치기, `kit.ts` 연타 틀, `kits.ts` 나머지 10기 기술·발사체, `assists.ts` 지원(12기 자동 생성), `cpu.ts` 난이도. 한국어 주석 필수 |
 | `tests/` | vitest 자동 테스트 |
@@ -58,4 +58,4 @@ Playwright는 작업 환경에 미리 설치된 것을 쓴다(package.json에 �
 9. 기체·화면을 만들면 캡처해 눈으로 보고 SPEC의 자체 검수 항목에 걸리면 고친다.
 
 ## 아트 방향
-수묵화로 그린 메카: 옅은 종이색 바탕, 3단계 먹 농담, 네온 발광은 화면의 약 10%. 글꼴은 모두 OFL 무료 글꼴: 큰 제목·기체 이름·콤보 숫자는 East Sea Dokdo(붓글씨, `--brush`), 나머지는 Hahmlet(`--display`, 굵기 800과 400).
+수묵화로 그린 메카: 옅은 종이색 바탕, 3단계 먹 농담, 네온 발광은 화면의 약 10%. 글꼴은 모두 OFL 무료 글꼴: 큰 제목·기체 이름·콤보 숫자는 East Sea Dokdo(붓글씨, `--brush`), 나머지는 Hahmlet(`--display`, 굵기 800과 400). 버튼은 네모 상자를 쓰지 않고 `src/ui/brush.css`의 붓자국을 쓴다(모양 `--shape`, 색 `--stroke`). 붓 그림은 `python3 scripts/make-brush.py`로 다시 만든다.

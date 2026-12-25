@@ -23,6 +23,7 @@ const [url, out, only, wait = '0.6'] = process.argv.slice(2);
   await page.goto(url);
   if (process.env.CLEAN) await page.addStyleTag({ content: '.hud { visibility: hidden !important; }' });
   await page.waitForFunction(() => document.querySelector('#stage').dataset.ready);
+  await page.click('#gate');
   await page.click('[data-go=setup]');
   const ids = only ? only.split(',') : await page.$$eval('[data-stage]', (l) => l.map((b) => b.dataset.stage).filter((s) => s !== 'random'));
   await page.click('[data-level=training]');

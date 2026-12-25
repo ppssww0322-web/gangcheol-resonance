@@ -1,11 +1,10 @@
-import '@fontsource/east-sea-dokdo/korean-400.css';
-import '@fontsource/east-sea-dokdo/latin-400.css';
 import '@fontsource/hahmlet/korean-400.css';
 import '@fontsource/hahmlet/latin-400.css';
 import '@fontsource/hahmlet/korean-800.css';
 import '@fontsource/hahmlet/latin-800.css';
 import './ui/title.css';
 import './ui/game.css';
+import './ui/brush.css';
 import * as THREE from 'three';
 import { Music } from './audio/music';
 import { Sfx } from './audio/sfx';
@@ -63,7 +62,8 @@ function startApp(renderer: THREE.WebGLRenderer): void {
   sfx.picks = settings.hitSounds;
   sfx.load();
   // 아이폰은 손가락을 누를 때가 아니라 뗄 때만 소리를 켤 수 있어서 둘 다 듣는다.
-  for (const on of ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown']) addEventListener(on, () => sfx.unlock(), true);
+  for (const on of ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown']) addEventListener(on, () => { sfx.unlock(); music.wake(); }, true);
+  void music.prepare('title');
   document.addEventListener('click', (e) => { if ((e.target as Element).closest('button:not([data-pick], .mix)')) sfx.ui((e.target as Element).closest('.ink') !== null); });
 
   const resize = () => {
@@ -82,6 +82,9 @@ function startApp(renderer: THREE.WebGLRenderer): void {
   let select: SelectView | null = null;
   const showOnly = (id: string | null) => {
     if (id !== 'setup' && id !== 'arcade') { select?.dispose(); select = null; }
+    // 메뉴에도 곡이 흐른다. 설정·조작법·일시정지·결과 화면은 흐르던 곡을 그대로 둔다.
+    const song = id === 'setup' || id === 'arcade' || id === 'ladder' ? 'select' : id === 'title' || id === 'story' || id === 'finale' ? 'title' : null;
+    if (song) { music.duck(1); void music.play(song); }
     showScreen(id);
   };
   const stand = (ids: readonly string[]) => select?.set(ids);
@@ -147,7 +150,6 @@ function startApp(renderer: THREE.WebGLRenderer): void {
   // ── 아케이드 진행: 상대 소개 → 대화 → 전투 → (이긴 뒤 대화) → 다음 상대 ──
   const ladder = () => {
     const now = run!;
-    music.stop();
     buildLadder(now, portraits, () => playTalk({ stage: stageOf(now), cast: [now.mine, now.foes[now.at]!], lines: pairTalk(now.mine, now.foes[now.at]!) }, fight), goTitle);
     showOnly('ladder');
     if (!painting) paintPortraits();
@@ -173,14 +175,12 @@ function startApp(renderer: THREE.WebGLRenderer): void {
   // ── 스토리 진행: 목록 → 싸우기 전 이야기 → 전투 → 싸운 뒤 이야기 → 목록 ──
   const goStory = () => {
     run = episode = null;
-    music.stop();
     buildStoryHub(loadStory(), portraits, openStory, goTitle);
     showOnly('story');
     if (!painting) paintPortraits();
   };
   const openStory = (story: string) => {
     run = episode = null;
-    music.stop();
     const done = loadStory()[story]!;
     const play = (at: number) => playEpisode(story, at);
     if (story === MAIN) buildSaga(done, portraits, play, goStory); else buildTale(story, done, portraits, play, goStory);
@@ -212,12 +212,10 @@ function startApp(renderer: THREE.WebGLRenderer): void {
     return [['다음', () => playBeats(all[now.at]!.after, last ? () => storyFinale(now.story) : toList)], list];
   };
   const storyFinale = (story: string) => {
-    music.stop();
     buildStoryEnd(story, goStory, goTitle);
     showOnly('finale');
   };
   const finale = () => {
-    music.stop();
     buildFinale(run!, goArcade, goTitle);
     showOnly('finale');
   };
@@ -255,7 +253,6 @@ function startApp(renderer: THREE.WebGLRenderer): void {
 
   function endBattle(): void {
     battle?.dispose();
-    music.stop();
     battle = null;
     controls.active = false;
     controls.root.remove();
@@ -323,6 +320,11 @@ function startApp(renderer: THREE.WebGLRenderer): void {
   document.querySelector<HTMLElement>('[data-go=story]')!.onclick = goStory;
   document.querySelector<HTMLElement>('[data-go=help]')!.onclick = () => openHelp(goTitle);
   document.querySelector<HTMLElement>('[data-go=settings]')!.onclick = () => openSettings(goTitle);
+  const gate = document.querySelector<HTMLElement>('#gate')!;
+  const enter = () => { gate.hidden = true; removeEventListener('keydown', enter); };
+  gate.onclick = enter;
+  addEventListener('keydown', enter);
+  void music.play('title');
   resize();
 
   let last = performance.now();

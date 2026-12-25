@@ -30,7 +30,14 @@ export interface Song {
   readonly air: readonly ['wind' | 'rain' | 'rumble' | 'water', number];
 }
 
-export const SONGS: Readonly<Record<StageId, Song>> = {
+/** 스테이지 곡 열 개와 메뉴 곡 둘. */
+export type SongId = StageId | 'title' | 'select';
+
+export const SONGS: Readonly<Record<SongId, Song>> = {
+  // 첫 화면·스토리 목록·설정: 느린 북과 피리. 안개 낀 산처럼 비워 둔다.
+  title: { bpm: 92, key: 50, scale: [0, 3, 5, 7, 10], chords: [0, 2, 4, 3], voice: 'flute', tune: ['5---4-3-', '4-------', '3---4-2-', '3-------', '5---7-6-', '7---5---', '4-3-2-3-', '0-------'], riff: '0...2.4...2.4...', riffVoice: 'pluck', bass: 'x.......x.....x.', drums: ['X.........x.x...', '............x...', '........x.......'], kit: 'buk', pad: [0.8, 850], air: ['wind', 0.8] },
+  // 기체 고르기·상대 소개: 싸우기 전에 달아오르는 북과 뜯는 현.
+  select: { bpm: 128, key: 45, scale: [0, 2, 3, 5, 7, 8, 10], chords: [0, 6, 5, 6], voice: 'pluck', tune: ['4.4-5.4.', '7---6---', '4.4-5.4.', '2---3---', '4.4-5.7.', '9---8-7-', '6.6-5.4.', '6---7---'], riff: '0.4.2.4.0.4.2.4.', riffVoice: 'pluck', bass: 'x..x..x.x..x..x.', drums: ['X...x.X.X...x...', '....X.......X..x', 'x.xxx.xxx.xxx.xx'], kit: 'buk', pad: [0.5, 1000], air: ['wind', 0.3] },
   // 폐도시: 넓고 쓸쓸하게 시작해 북이 밀어 준다. 주인공의 주제.
   cloudcity: { bpm: 132, key: 50, scale: [0, 2, 3, 5, 7, 9, 10], chords: [0, 5, 2, 6], voice: 'lead', tune: ['4---2-3-', '4-6-5---', '4---2-1-', '1-2-3---', '7---6-4-', '5-6-7---', '8-7-6-4-', '4-------'], riff: '0.2.4.2.0.2.4.2.', riffVoice: 'pluck', bass: 'x..x..x.x..x..o.', drums: ['X.....x.X..x....', '....X.......X..x', 'x.x.x.x.x.x.x.x.'], kit: 'buk', pad: [0.5, 900], air: ['wind', 0.5] },
   // 야시장: 빠르고 번들거리는 전자음.
