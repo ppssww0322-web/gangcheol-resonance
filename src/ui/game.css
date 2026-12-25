@@ -358,7 +358,7 @@ a.line { display: inline-flex; align-items: center; color: inherit; text-decorat
 }
 
 /* 따라 하기 연습 안내. 두 기체가 가려지지 않게 왼쪽 체력바 아래에 둔다. */
-.lesson { position: absolute; left: max(18px, env(safe-area-inset-left)); top: 21%; width: 300px; padding: 14px 18px 14px 20px; color: var(--ink); isolation: isolate; word-break: keep-all; }
+.lesson { position: fixed; pointer-events: none; left: max(18px, env(safe-area-inset-left)); top: 21%; width: 300px; padding: 14px 18px 14px 20px; color: var(--ink); isolation: isolate; word-break: keep-all; }
 .lesson[hidden] { display: none; }
 .lesson::before { content: ''; position: absolute; z-index: -1; inset: -10px -16px; background: rgb(216 219 214 / 90%); -webkit-mask: var(--patch) center / 100% 100% no-repeat; mask: var(--patch) center / 100% 100% no-repeat; }
 .lesson .step { font-size: 14px; }

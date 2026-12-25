@@ -33,6 +33,8 @@ const shotAt = (name) => path.join(process.env.SHOTS ?? path.join(__dirname, '..
   const t0 = Date.now(); const say = (x) => console.log(`${((Date.now() - t0) / 1000).toFixed(0)}초 ${x}`);
   await p.screenshot({ path: shotAt(touch ? 'phone' : 'pc') });
   const box = await p.evaluate(() => { const a = document.querySelector('.lesson').getBoundingClientRect(); return [...document.querySelectorAll('.tb, .side, .clock')].filter((e) => { const r = e.getBoundingClientRect(); return r.width && getComputedStyle(e).display !== 'none' && a.left < r.right && a.right > r.left && a.top < r.bottom && a.bottom > r.top; }).map((e) => e.className); });
+  const top = await p.evaluate(() => { const r = document.querySelector('.lesson .leave').getBoundingClientRect(); return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.className; });
+  if (!/leave/.test(top)) errors.push(`그만하기가 ${top}에 덮임`);
   console.log('안내와 겹치는 것:', box.join(' | ') || '없음');
   await until('움직이기', async () => { await walk('left'); await p.waitForTimeout(700); await stop('left'); }); say('움직이기 끝');
   const where = () => p.evaluate(() => { const [a, c] = window.__battle.fighters; return `거리 ${(Math.hypot(a.x - c.x, a.z - c.z) / 1e4).toFixed(1)} ${a.st}:${a.move} 맞힘 ${c.comboHits}`; });

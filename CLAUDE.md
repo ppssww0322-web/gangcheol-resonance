@@ -5,7 +5,7 @@
 SPEC.md는 사용자가 준 원문이므로 고치지 않는다. 바뀐 결정은 PROGRESS.md에 적는다.
 
 ## 현재 단계
-- 0~6단계 완료. 지금은 7단계(온라인): 보안 규칙이 적용됐고 온라인을 배포했다. 사용자가 실제 폰과 PC로 붙어 본 의견을 기다린다. 대사를 쓸 때는 `docs/STORY.md`의 말투와 규칙을 지킨다. 새 동작도 1차 피드백(꺾이는 관절, 갈라지는 연타, 덤블링·회전, 땅 깨기)을 지킨다. 타격음 손보기는 8단계.
+- 0~7단계 완료, 마지막 8단계(밸런스, 마무리)를 배포했다. 사용자 평가를 기다린다. 보안 규칙(`firebase/database.rules.json`)을 고치면 사용자가 콘솔에 다시 붙여넣어야 한다. 대사를 쓸 때는 `docs/STORY.md`의 말투와 규칙을 지킨다. 새 동작도 1차 피드백(꺾이는 관절, 갈라지는 연타, 덤블링·회전, 땅 깨기)을 지킨다. 타격음 손보기는 8단계.
 - 한 단계가 끝나면 테스트 → 커밋 → 푸시 → PROGRESS.md 갱신 → 15줄 이내 보고 → 멈춤. 사용자가 "다음"이라고 해야 이어간다.
 - 1단계(재미)와 2단계(디자인)는 사용자 승인 없이 넘어가지 않는다.
 
@@ -23,7 +23,8 @@ SPEC.md는 사용자가 준 원문이므로 고치지 않는다. 바뀐 결정�
 | `src/onlineMode.ts`, `src/ui/onlineScreens.ts` | 온라인 화면 흐름과 화면. 남이 지은 이름은 textContent로만 넣는다 |
 | `firebase/database.rules.json` | 보안 규칙. `scripts/make-rules.py`로 만들고, 고치면 사용자가 콘솔에 다시 붙여넣어야 한다 |
 | `src/render/stages/` | 스테이지 10곳. `kit.ts` 짓는 도구(하늘·바닥·안개·날씨·반사), `props.ts` 모양 모음, `sky.ts`·`indoor.ts`·`land.ts` 설계, 이름과 파편 색은 `src/data/stages.ts` |
-| `src/audio/` | `music.ts` 스테이지·메뉴 음악 합성(악보는 `src/data/music.ts`). 타격음은 `public/sounds/`의 무료 녹음(CC0)을 겹쳐 내고(`sounds.ts` 후보), 기운·버튼 소리는 합성(`sfx.ts`) |
+| `src/audio/` | `music.ts` 스테이지·메뉴 음악 합성(악보는 `src/data/music.ts`). 타격음은 `public/sounds/`의 무료 녹음(CC0)을 겹쳐 내고(`sounds.ts` 후보), 기운·버튼 소리와 타격음 밑의 저음 몸통은 합성(`sfx.ts`). 필살기 색깔은 `ULT_COLORS`, 다른 창에 다녀오면 `awake`→다음 터치에 소리 장치를 새로 만든다 |
+| `src/lesson.ts`, `src/data/lessons.ts` | 첫 화면의 따라 하기 연습(안내, 상대 입력, 진행 세기) |
 | `src/ui/` | HTML/CSS 화면. `controls.ts` 키보드·터치·게임패드, `hud.ts` 체력 표시, `screens.ts` 메뉴, `settings.ts` 설정 저장 |
 | `src/data/` | 캐릭터·스테이지·대사·밸런스 수치. `battle.ts` 공통 규칙, `moves.ts` 강림·유화 기술과 합치기, `kit.ts` 연타 틀, `kits.ts` 나머지 10기 기술·발사체, `assists.ts` 지원(12기 자동 생성), `cpu.ts` 난이도. 한국어 주석 필수 |
 | `tests/` | vitest 자동 테스트 |
@@ -47,6 +48,8 @@ SPEC.md는 사용자가 준 원문이므로 고치지 않는다. 바뀐 결정�
 | `node scripts/check-story.cjs <주소> main:1-15` | 본편을 대사까지 모두 넘겨 진행 확인(main:1-5처럼 나눠 동시에 돌려도 됨). 기체별 이야기는 `main:…` 대신 `gangrim,yuhwa` |
 | `node scripts/check-rules.mjs` | 보안 규칙 허용·거부 확인(먼저 Firebase 데이터베이스 에뮬레이터를 9100번에 띄움) |
 | `node scripts/check-online.cjs direct` | 브라우저 3개로 대전·관전 결과 비교(에뮬레이터와 `npx vite preview --port 4188` 필요). `lag` 지연·유실, `relay` 중계, `drop` 도중 이탈, `blip` 잠깐 끊김, `lobby` 방 찾기. 앞에 `LIVE=<주소>`를 붙이면 실제 Firebase로 확인 |
+| `node scripts/check-lesson.cjs pc` | 따라 하기 연습을 끝까지(`touch`는 폰). 미리보기 4188 필요 |
+| `node scripts/check-return.cjs` | 폰에서 다른 창에 다녀온 뒤 소리가 되살아나는지. 미리보기 4188 필요 |
 | `node scripts/shot-roster.cjs` | 12기 실루엣·색 비교 이미지(먼저 build) |
 
 Playwright는 작업 환경에 미리 설치된 것을 쓴다(package.json에 넣지 않음).

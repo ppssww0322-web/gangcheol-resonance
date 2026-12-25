@@ -295,7 +295,8 @@ function startApp(renderer: THREE.WebGLRenderer): void {
       showOnly('finale');
     }, leave);
     mount(new Battle(renderer, { mine: 'gangrim', foe: 'cheolsan', assists: ['yuhwa', 'seolrin'], level: 'training', stage: 'temple' }, settings, controls, sfx, 1, () => {}, pause, null, coach));
-    battle!.hud.root.append(coach.root);
+    // 조이스틱 영역보다 위에 있어야 폰에서 "그만하기"가 눌린다.
+    controls.root.after(coach.root);
   }
 
   /** 만든 전투를 화면에 올린다. */
