@@ -254,8 +254,20 @@ Object.assign(window, { __viewer: { choose, look, camera, orbit, renderer, scene
 
 // ── 배경 음악 ── 이 화면은 따로 열리는 페이지라 처음 누를 때 소리를 켠다.
 let audio: AudioContext | null = null;
+/** 폰이 다른 창에 다녀오면 소리 장치가 조용히 죽을 수 있어 다음 터치에 새로 만든다(audio/sfx.ts의 awake와 같은 까닭). */
+let stale = false;
 const music = new Music(() => audio);
 music.setVolume(loadSettings().music);
 void music.play('select');
-for (const on of ['pointerup', 'touchend', 'click', 'keydown']) addEventListener(on, () => { audio ??= new AudioContext(); void audio.resume(); music.wake(); }, true);
-document.addEventListener('visibilitychange', () => { if (document.hidden) void audio?.suspend(); else void audio?.resume(); });
+for (const on of ['pointerup', 'touchend', 'click', 'keydown']) addEventListener(on, () => {
+  if (audio && stale) { audio.close().catch(() => {}); audio = null; }
+  const renew = stale;
+  stale = false;
+  audio ??= new AudioContext();
+  audio.resume().catch(() => {});
+  if (renew) music.renew(); else music.wake();
+}, true);
+document.addEventListener('visibilitychange', () => {
+  if (!audio) return;
+  if (document.hidden) { music.mark(); audio.suspend().catch(() => {}); } else { stale = matchMedia('(pointer: coarse)').matches; audio.resume().catch(() => {}); }
+});

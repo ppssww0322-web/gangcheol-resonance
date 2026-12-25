@@ -306,7 +306,9 @@ export async function renderSong(song: Song): Promise<AudioBuffer> {
 /** 배경 음악을 틀고 끈다. */
 export class Music {
   private readonly songs = new Map<SongId, Promise<AudioBuffer | null>>();
-  private now: { id: SongId; gain: GainNode; source: AudioBufferSourceNode } | null = null;
+  private now: { id: SongId; gain: GainNode; source: AudioBufferSourceNode; began: number } | null = null;
+  /** 소리 장치가 바뀌었을 때 이어서 틀 자리(초). */
+  private resumeAt = 0;
   private want: SongId | null = null;
   private out: GainNode | null = null;
   private volume = 0.5;
@@ -320,6 +322,16 @@ export class Music {
   private level(): void {
     const c = this.context();
     if (c && this.out) this.out.gain.setTargetAtTime(this.volume * this.quiet, c.currentTime, 0.15);
+  }
+
+  /** 큰 한 방이 묻히지 않게 잠깐 낮췄다가 되돌린다. */
+  dip(level: number, seconds: number): void {
+    const c = this.context();
+    if (!c || !this.out) return;
+    const full = this.volume * this.quiet;
+    this.out.gain.cancelScheduledValues(c.currentTime);
+    this.out.gain.setTargetAtTime(full * level, c.currentTime, 0.02);
+    this.out.gain.setTargetAtTime(full, c.currentTime + seconds, 0.35);
   }
 
   /** 곡을 미리 만들어 둔다. 소리를 켤 수 있기 전에도 된다. */
@@ -338,7 +350,21 @@ export class Music {
   /** 브라우저는 처음 누르기 전에는 소리를 막는다. 풀리면 기다리던 곡을 튼다. */
   wake(): void { if (this.want && !this.now) void this.play(this.want); }
 
+  /** 소리 장치가 새로 만들어졌다. 흐르던 곡을 그 자리부터 새 장치로 잇는다. */
+  renew(): void {
+    const id = this.want;
+    if (this.now) this.resumeAt = Math.max(0, this.heard - this.now.began);
+    this.now = null;
+    this.out = null;
+    if (id) void this.play(id);
+  }
+  /** 옛 장치의 마지막 시각. 닫힌 뒤에는 읽을 수 없어 미리 적어 둔다. */
+  private heard = 0;
+  /** 화면이 가려질 때 지금 자리를 적어 둔다. */
+  mark(): void { this.heard = this.context()?.currentTime ?? 0; }
+
   async play(id: SongId): Promise<void> {
+    if (id !== this.want) this.resumeAt = 0;
     this.want = id;
     if (this.now?.id === id) return;
     this.fade();
@@ -352,8 +378,10 @@ export class Music {
     source.loop = true;
     const gain = c.createGain();
     source.connect(gain).connect(this.out);
-    source.start();
-    this.now = { id, gain, source };
+    const skip = this.resumeAt % buffer.duration;
+    this.resumeAt = 0;
+    source.start(0, skip);
+    this.now = { id, gain, source, began: c.currentTime - skip };
   }
 
   /** 지금 흐르는 곡. */

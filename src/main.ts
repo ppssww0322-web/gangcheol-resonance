@@ -24,8 +24,9 @@ import { cardOf, episodeSetup, episodesOf, loadStory, MAIN, winEpisode } from '.
 import { buildSaga, buildStoryEnd, buildStoryHub, buildTale } from './ui/storyScreen';
 import { buildArcade, buildFinale, buildLadder } from './ui/arcadeScreens';
 import { Talk, type TalkScene } from './ui/talk';
+import { LessonCoach } from './lesson';
 import { Controls } from './ui/controls';
-import { buildHelp, buildPause, buildResult, buildSettings, buildSounds, buildSetup, showOnly as showScreen, showPortrait } from './ui/screens';
+import { buildHelp, buildLearned, buildPause, buildResult, buildSettings, buildSounds, buildSetup, showOnly as showScreen, showPortrait } from './ui/screens';
 import { loadSettings } from './ui/settings';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#stage')!;
@@ -61,7 +62,9 @@ function startApp(renderer: THREE.WebGLRenderer): void {
   let painting = false;
   sfx.setVolume(settings.volume);
   music.setVolume(settings.music);
-  sfx.picks = settings.hitSounds;
+  sfx.picks = settings.strikeSounds;
+  sfx.onDip = (level, seconds) => music.dip(level, seconds);
+  sfx.onRenew = () => music.renew();
   sfx.load();
   // 아이폰은 손가락을 누를 때가 아니라 뗄 때만 소리를 켤 수 있어서 둘 다 듣는다.
   for (const on of ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown']) addEventListener(on, () => { sfx.unlock(); music.wake(); }, true);
@@ -277,6 +280,24 @@ function startApp(renderer: THREE.WebGLRenderer): void {
     }, pause));
   }
 
+  /** 따라 하기 연습: 강림으로 철산을 상대하며 다섯 가지를 배운다. */
+  function learn(): void {
+    endBattle();
+    fullscreen();
+    run = episode = null;
+    const leave = () => fade(() => { endBattle(); goTitle(); });
+    const coach = new LessonCoach(controls, settings, sfx, () => {
+      controls.release();
+      controls.active = false;
+      document.body.classList.remove('fighting');
+      music.duck(0.5);
+      buildLearned(() => fade(() => { endBattle(); setup.level = 'easy'; goSetup(); }), () => fade(learn), leave);
+      showOnly('finale');
+    }, leave);
+    mount(new Battle(renderer, { mine: 'gangrim', foe: 'cheolsan', assists: ['yuhwa', 'seolrin'], level: 'training', stage: 'temple' }, settings, controls, sfx, 1, () => {}, pause, null, coach));
+    battle!.hud.root.append(coach.root);
+  }
+
   /** 만든 전투를 화면에 올린다. */
   function mount(next: Battle): void {
     battle = next;
@@ -357,7 +378,7 @@ function startApp(renderer: THREE.WebGLRenderer): void {
   addEventListener('keydown', (e) => { if (e.code === 'Escape' && battle && !battle.paused && document.querySelector<HTMLElement>('#result')!.hidden) pause(); });
   document.addEventListener('visibilitychange', () => {
     // 다른 탭으로 가면 전투도 음악도 멈춘다.
-    if (document.hidden) { pause(true); void sfx.context?.suspend(); } else sfx.context?.resume().catch(() => {});
+    if (document.hidden) { pause(true); music.mark(); sfx.sleep(); } else sfx.awake();
   });
   addEventListener('resize', resize);
   document.querySelector<HTMLElement>('[data-go=setup]')!.onclick = goSetup;
@@ -366,6 +387,7 @@ function startApp(renderer: THREE.WebGLRenderer): void {
   const onlineButton = document.querySelector<HTMLElement>('[data-go=online]')!;
   onlineButton.hidden = !onlineReady();
   onlineButton.onclick = () => { void goOnline(); };
+  document.querySelector<HTMLElement>('[data-go=learn]')!.onclick = () => fade(learn);
   document.querySelector<HTMLElement>('[data-go=help]')!.onclick = () => openHelp(goTitle);
   document.querySelector<HTMLElement>('[data-go=settings]')!.onclick = () => openSettings(goTitle);
   const gate = document.querySelector<HTMLElement>('#gate')!;

@@ -1,0 +1,51 @@
+// 따라 하기 연습을 끝까지 해 본다. 먼저 npm run build, npx vite preview --port 4188
+//   node scripts/check-lesson.cjs pc | touch     캡처: docs/screenshots/stage8-lesson-*.png
+const path = require('node:path');
+const { chromium } = require('playwright');
+const touch = process.argv[2] === 'touch';
+const shotAt = (name) => path.join(process.env.SHOTS ?? path.join(__dirname, '../docs/screenshots'), `stage8-lesson-${name}.png`);
+(async () => {
+  const b = await chromium.launch();
+  const p = await b.newPage(touch ? { viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true } : { viewport: { width: 1280, height: 720 } });
+  const errors = [];
+  // 이 환경은 그래픽 장치가 없어 느리다. 화질을 낮춰야 시간 안에 끝난다.
+  await p.addInitScript(() => localStorage.setItem('gangcheol.settings.v1', JSON.stringify({ quality: 'low' })));
+  p.on('pageerror', (e) => errors.push(e.message));
+  await p.goto(process.env.LIVE ?? 'http://localhost:4188/');
+  await p.waitForSelector('#stage[data-ready]', { state: 'attached' });
+  const tap = (q) => (touch ? p.tap(q) : p.click(q));
+  await tap('#gate'); await tap('[data-go=learn]');
+  await p.waitForFunction(() => window.__battle?.phase === 'fight', null, { timeout: 40000 });
+  const cdp = await p.context().newCDPSession(p);
+  let stick = null; const held = new Map();
+  const send = (type) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: [...(stick ? [{ ...stick, id: 1 }] : []), ...held.values()] });
+  const spots = {}; const centre = async (n) => spots[n] ??= await find(n);
+  const find = async (n) => { const r = await p.locator(`.tb-${n}`).boundingBox(); return { x: r.x + r.width / 2, y: r.y + r.height / 2, id: 2 }; };
+  const keys = { melee: 'KeyJ', dash: 'Space', guard: 'KeyI', ult: 'KeyR' };
+  const down = async (n) => { if (touch) { held.set(n, await centre(n)); await send('touchStart'); } else await p.keyboard.down(keys[n]); };
+  const up = async (n) => { if (touch) { held.delete(n); await send(stick ? 'touchMove' : 'touchEnd'); } else await p.keyboard.up(keys[n]); };
+  const push = async (n) => { await down(n); await p.waitForTimeout(40); await up(n); };
+  const way = { up: [0, -60], left: [-60, 0], right: [60, 0] }; const code = { up: 'KeyW', left: 'KeyA', right: 'KeyD' };
+  const walk = async (d) => { if (touch) { stick = { x: 150, y: 260 }; await send('touchStart'); stick = { x: 150 + way[d][0], y: 260 + way[d][1] }; await send('touchMove'); } else await p.keyboard.down(code[d]); };
+  const stop = async (d) => { if (touch) { stick = null; await send('touchEnd'); } else await p.keyboard.up(code[d]); };
+  const title = () => p.evaluate(() => (document.querySelector('#finale').hidden ? document.querySelector('.lesson h3')?.textContent : '끝'));
+  const until = async (name, act) => { for (let i = 0; i < 60; i++) { const now = await title(); if (now !== name && now !== '좋아요!') return; if (now === name) await act(); await p.waitForTimeout(120); } if (await title() !== '좋아요!') errors.push(`${name} 단계를 넘지 못함`); };
+  const t0 = Date.now(); const say = (x) => console.log(`${((Date.now() - t0) / 1000).toFixed(0)}초 ${x}`);
+  await p.screenshot({ path: shotAt(touch ? 'phone' : 'pc') });
+  const box = await p.evaluate(() => { const a = document.querySelector('.lesson').getBoundingClientRect(); return [...document.querySelectorAll('.tb, .side, .clock')].filter((e) => { const r = e.getBoundingClientRect(); return r.width && getComputedStyle(e).display !== 'none' && a.left < r.right && a.right > r.left && a.top < r.bottom && a.bottom > r.top; }).map((e) => e.className); });
+  console.log('안내와 겹치는 것:', box.join(' | ') || '없음');
+  await until('움직이기', async () => { await walk('left'); await p.waitForTimeout(700); await stop('left'); }); say('움직이기 끝');
+  const where = () => p.evaluate(() => { const [a, c] = window.__battle.fighters; return `거리 ${(Math.hypot(a.x - c.x, a.z - c.z) / 1e4).toFixed(1)} ${a.st}:${a.move} 맞힘 ${c.comboHits}`; });
+  await until('이어 때리기', async () => { await walk('up'); await p.waitForTimeout(400); await stop('up'); for (let i = 0; i < 6; i++) await push('melee'); if (process.env.LOG) console.log(await where()); }); say('이어 때리기 끝');
+  await until('대시', async () => { await push('dash'); await p.waitForTimeout(900); await walk('left'); await push('dash'); await stop('left'); await p.waitForTimeout(500); }); say('대시 끝');
+  await down('guard'); await p.waitForTimeout(500); await p.screenshot({ path: shotAt(touch ? 'phone-guard' : 'pc-guard') });
+  await until('막기', async () => { await p.waitForTimeout(300); }); await up('guard'); say('막기 끝');
+  await until('필살기', async () => { await push('dash'); await p.waitForTimeout(700); await push('ult'); await p.waitForTimeout(700); }); say('필살기 끝');
+  await p.waitForSelector('#finale:not([hidden])', { timeout: 30000 }).catch(() => {});
+  console.log(await title() === '끝' ? '통과  다섯 걸음을 마치고 마무리 화면' : '실패  마무리 화면이 안 나옴');
+  await p.screenshot({ path: shotAt(touch ? 'phone-end' : 'pc-end') });
+  await tap('#finale .go'); await p.waitForTimeout(900);
+  console.log(await p.isVisible('#setup') ? '통과  배틀 선택으로 이어짐' : '실패  배틀 선택이 안 열림');
+  console.log(errors.length ? `실패  ${errors.join(' / ')}` : '통과  오류 없음');
+  await b.close(); process.exit(errors.length ? 1 : 0);
+})();

@@ -1,26 +1,9 @@
 import type { BattleEvent } from '../sim/state';
-import { type Clip, type Family, scatter, SOUND_FILES, SOUNDS } from './sounds';
-
-/** 기운·충전·버튼처럼 녹음이 없는 소리를 합성하는 재료 한 겹. */
-interface Layer {
-  readonly kind: 'noise' | OscillatorType;
-  /** 시작 높이 → 끝 높이(Hz), 길이(초), 크기. */
-  readonly from: number;
-  readonly to: number;
-  readonly time: number;
-  readonly gain: number;
-  /** 늦게 시작 / 커지는 시간(초). */
-  readonly at?: number;
-  readonly attack?: number;
-  readonly filter?: BiquadFilterType;
-  readonly q?: number;
-  readonly drive?: number;
-  readonly wet?: number;
-}
+import { type Clip, type Family, type Layer, scatter, SOUND_FILES, SOUNDS, ULT_COLORS } from './sounds';
 
 /** 상우님이 들어보기 화면에서 고른 후보 번호(0부터). */
 export type SoundPicks = Readonly<Record<Family, number>>;
-export const DEFAULT_PICKS: SoundPicks = { punch: 3, kick: 3, blast: 3, smash: 1, thud: 3 };
+export const DEFAULT_PICKS: SoundPicks = { punch: 4, kick: 4, blast: 4, smash: 4, thud: 4 };
 
 /** 타격음은 녹음(sounds.ts)을 겹쳐 내고, 기운과 버튼 소리는 즉석에서 합성한다. */
 export class Sfx {
@@ -29,6 +12,12 @@ export class Sfx {
   private noise!: AudioBuffer;
   private bus!: AudioNode;
   private room!: GainNode;
+  private gate!: GainNode;
+  private riser: AudioScheduledSourceNode[] = [];
+  private cutAt = -1;
+  private beat = 0;
+  /** 큰 한 방에서 음악을 잠깐 낮춘다(크기, 되돌아올 때까지 초). */
+  onDip: (level: number, seconds: number) => void = () => {};
   private volume = 0.7;
   private hum: { gain: GainNode; osc: OscillatorNode; low: OscillatorNode } | null = null;
   private readonly last = new Map<string, number>();
@@ -44,11 +33,50 @@ export class Sfx {
     for (const f of SOUND_FILES) if (!this.files.has(f)) this.files.set(f, fetch(`sounds/${f}.mp3`).then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null));
   }
 
+  /** 다른 창에 다녀왔거나 시계가 멈춰서, 다음 터치 때 소리 장치를 새로 만들어야 하는가. */
+  private stale = false;
+  /** 소리 장치를 새로 만든 뒤 부른다. 음악도 새 장치로 옮겨야 한다. */
+  onRenew: () => void = () => {};
+
+  /** 화면이 가려질 때. */
+  sleep(): void { this.ctx?.suspend().catch(() => {}); }
+  /**
+   * 화면으로 돌아왔을 때. 아이폰은 다른 앱에 다녀온 소리 장치가 '재생 중'이라고 하면서도 소리를 내지 않을 때가 있다.
+   * 겉으로는 구별할 수 없으므로 손으로 쓰는 기기는 무조건 다음 터치에 새로 만든다.
+   */
+  awake(): void {
+    if (!this.ctx) return;
+    if (matchMedia('(pointer: coarse)').matches) this.stale = true;
+    this.ctx.resume().catch(() => {});
+    this.watch();
+  }
+  /** 켠 뒤에도 소리 시계가 가지 않으면 다음 터치에 새로 만든다. */
+  private watch(): void {
+    const c = this.ctx!;
+    const from = c.currentTime;
+    setTimeout(() => { if (this.ctx === c && !document.hidden && c.currentTime === from) this.stale = true; }, 700);
+  }
+  private drop(): void {
+    this.hum = null;
+    this.riser = [];
+    this.cutAt = -1;
+    this.ctx!.close().catch(() => {});
+    this.ctx = null;
+    this.stale = false;
+  }
+
   /** 브라우저 규칙상 첫 클릭·터치 뒤에 불러야 소리가 난다. */
   unlock(): void {
+    const renew = this.ctx !== null && (this.stale || this.ctx.state === 'closed');
+    if (renew) this.drop();
+    this.open();
+    if (renew && this.ctx) this.onRenew();
+  }
+
+  private open(): void {
     if (this.ctx) {
       // 아이폰은 전화나 다른 앱을 다녀오면 'interrupted'가 된다. 'running'이 아니면 다시 켠다.
-      if (this.ctx.state !== 'running') this.ctx.resume().catch(() => {});
+      if (this.ctx.state !== 'running') { this.ctx.resume().catch(() => {}); this.watch(); }
       return;
     }
     // 아이폰은 무음 모드에서 웹 소리를 끈다. 영상처럼 '재생'으로 알리면 무음 모드에서도 난다.
@@ -74,7 +102,10 @@ export class Sfx {
     const fit = c.createGain();
     fit.gain.value = 1 / 3;
     squeeze.connect(fit).connect(soft).connect(this.out).connect(c.destination);
-    this.bus = squeeze;
+    // 필살기 마지막 한 방 직전에 모든 소리를 닫는 문.
+    this.gate = c.createGain();
+    this.gate.connect(squeeze);
+    this.bus = this.gate;
     this.noise = c.createBuffer(1, c.sampleRate, c.sampleRate);
     const data = this.noise.getChannelData(0);
     for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
@@ -92,12 +123,14 @@ export class Sfx {
     echo.buffer = tail;
     this.room = c.createGain();
     this.room.gain.value = 0.32;
-    this.room.connect(echo).connect(squeeze);
+    this.room.connect(echo).connect(this.gate);
     this.load();
     this.ready = Promise.all([...this.files].map(async ([name, file]) => {
+      // 이미 풀어 둔 녹음은 새 장치에서도 그대로 쓴다.
+      if (this.clips.has(name)) return;
       const bytes = await file;
       if (!bytes) return;
-      const buffer = await c.decodeAudioData(bytes).catch(() => null);
+      const buffer = await c.decodeAudioData(bytes.slice(0)).catch(() => null);
       if (!buffer) return;
       // 앞쪽 빈 부분을 건너뛰어 때리는 순간과 소리가 어긋나지 않게 한다.
       const d = buffer.getChannelData(0);
@@ -217,6 +250,7 @@ export class Sfx {
     this.last.set(family, n);
     const pitch = (0.96 + Math.random() * 0.08) * (1.06 - power * 0.06);
     for (const l of set.variants[n % set.variants.length]!) this.clip(l, (0.45 + power * 0.55) * set.level, pitch, delay);
+    for (const l of set.body ?? []) this.layer({ ...l, time: l.time * (0.75 + power * 0.35) }, (0.3 + power * 0.7) * set.level, pitch, delay);
   }
 
   private one(kind: Layer['kind'], from: number, to: number, time: number, gain: number, more: Partial<Layer> = {}): void {
@@ -275,7 +309,88 @@ export class Sfx {
     }
   }
 
-  play(e: BattleEvent): void {
+  /** 컷신이 도는 동안 매 프레임 부른다. t는 컷신 프레임(아니면 -1), last는 마지막 한 방의 프레임. */
+  cutscene(t: number, last: number): void {
+    const c = this.ctx;
+    if (!c || t === this.cutAt) return;
+    const before = this.cutAt;
+    this.cutAt = t;
+    if (t < 0) {
+      this.gate.gain.cancelScheduledValues(c.currentTime);
+      this.gate.gain.setValueAtTime(1, c.currentTime);
+      this.stopRiser();
+      this.beat = 0;
+      return;
+    }
+    // 마지막 한 방 1초 전부터 소리가 차오르고, 0.13초 전에 뚝 끊긴다. 이 정적이 있어야 한 방이 크게 들린다.
+    if (before < last - 62 && t >= last - 62 && t < last - 8) this.rise((last - 8 - t) / 60);
+    if (before < last - 8 && t >= last - 8 && t < last) { this.stopRiser(); this.gate.gain.setTargetAtTime(0, c.currentTime, 0.012); this.onDip(0.04, 0.9); }
+  }
+
+  private stopRiser(): void {
+    for (const n of this.riser) try { n.stop(); } catch { /* 이미 끝남 */ }
+    this.riser = [];
+  }
+  private rise(seconds: number): void {
+    const c = this.ctx!;
+    const t = c.currentTime;
+    const g = c.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.5, t + seconds);
+    g.connect(this.bus);
+    const n = c.createBufferSource();
+    n.buffer = this.noise;
+    n.loop = true;
+    const f = c.createBiquadFilter();
+    f.type = 'bandpass';
+    f.Q.value = 1.6;
+    f.frequency.setValueAtTime(260, t);
+    f.frequency.exponentialRampToValueAtTime(5200, t + seconds);
+    n.connect(f).connect(g);
+    const o = c.createOscillator();
+    o.type = 'sawtooth';
+    o.frequency.setValueAtTime(48, t);
+    o.frequency.exponentialRampToValueAtTime(210, t + seconds);
+    const low = c.createGain();
+    low.gain.value = 0.35;
+    o.connect(low).connect(g);
+    n.start(t);
+    o.start(t);
+    this.riser = [n, o];
+    for (const x of this.riser) x.stop(t + seconds + 0.1);
+  }
+
+  /** 필살기의 타격 하나. 뒤로 갈수록 낮고 무거워진다. */
+  private ultHit(final: boolean, char: string): void {
+    const c = this.ctx;
+    if (!c) return;
+    const color = ULT_COLORS[char] ?? ULT_COLORS['gangrim']!;
+    if (!final) {
+      const n = this.beat++;
+      const power = Math.min(1.1, 0.72 + n * 0.05);
+      const down = 1 - Math.min(0.28, n * 0.035);
+      this.strike(color.family, power);
+      this.layer({ kind: 'sine', from: 170, to: 42, time: 0.24, gain: 0.75, drive: 2.2 }, power, down, 0);
+      for (const l of color.beat) this.layer(l, power, down, 0);
+      if (n % 3 === 2) this.strike('blast', 0.3, undefined, 0.01);
+      return;
+    }
+    this.stopRiser();
+    this.gate.gain.cancelScheduledValues(c.currentTime);
+    this.gate.gain.setValueAtTime(1, c.currentTime);
+    this.onDip(0.12, 1.5);
+    // 첫머리의 찢는 소리 → 배를 울리는 저음 → 폭발 → 파편 → 멀리 구르는 울림
+    this.strike(color.family, 0.8);
+    this.strike('blast', 0.75, undefined, 0.012);
+    this.strike('smash', 0.6, undefined, 0.07);
+    this.strike('thud', 0.7, undefined, 0.34);
+    for (const l of FINALE) this.layer(l, 0.55, 1, 0);
+    for (const l of color.last) this.layer(l, 0.7, 1, 0.02);
+    this.clip({ file: 'explode4', gain: 0.6, rate: 0.62, drive: 2, wet: 0.7, at: 0.04 }, 1);
+    this.clip({ file: 'rumble0', gain: 0.55, rate: 0.6, drive: 2.5, wet: 0.6, at: 0.3 }, 1);
+  }
+
+  play(e: BattleEvent, char = ''): void {
     switch (e.k) {
       case 'hit': this.hit(e); break;
       case 'guard':
@@ -325,8 +440,7 @@ export class Sfx {
       case 'assist': this.one('noise', 900, 3000, 0.16, 0.4, { attack: 0.03 }); this.strike('thud', 0.35, undefined, 0.12); break;
       case 'cut': this.strike('blast', 0.7); this.one('sawtooth', 55, 260, 2.2, 0.2, { attack: 1.8, wet: 0.5 }); this.one('noise', 200, 3800, 2.2, 0.3, { attack: 1.9, q: 1.4 }); break;
       case 'cutHit':
-        if (e.n > 1000) { this.strike('blast', 1.3); this.strike('smash', 1, undefined, 0.05); this.strike('thud', 1, undefined, 0.1); }
-        else this.strike(Math.random() < 0.5 ? 'punch' : 'kick', 0.8);
+        this.ultHit(e.n > 1000, char);
         break;
       case 'ko': this.strike('blast', 1.2); this.strike('smash', 1, undefined, 0.08); this.strike('thud', 1, undefined, 0.35); break;
       case 'start': this.strike('thud', 1); this.one('triangle', 196, 192, 1.1, 0.3, { wet: 0.8 }); this.one('sine', 523, 519, 0.7, 0.12, { wet: 0.8 }); break;
@@ -336,6 +450,15 @@ export class Sfx {
     }
   }
 }
+
+/** 필살기 마지막 한 방에 까는 저음과 여운. */
+const FINALE: readonly Layer[] = [
+  { kind: 'noise', filter: 'highpass', from: 2400, to: 900, time: 0.05, gain: 0.9 },
+  { kind: 'sine', from: 120, to: 26, time: 1.15, gain: 1.25, drive: 2.6 },
+  { kind: 'triangle', from: 240, to: 52, time: 0.3, gain: 0.7, drive: 2 },
+  { kind: 'noise', filter: 'lowpass', from: 3200, to: 110, time: 0.75, gain: 0.95, wet: 0.5 },
+  { kind: 'noise', filter: 'lowpass', from: 700, to: 60, time: 2.4, gain: 0.5, at: 0.12, attack: 0.1, wet: 0.8 },
+];
 
 const curves = new Map<number, Float32Array<ArrayBuffer>>();
 function curve(amount: number): Float32Array<ArrayBuffer> {

@@ -356,3 +356,18 @@ a.line { display: inline-flex; align-items: center; color: inherit; text-decorat
   .tb-assist2 { --x: 282; --y: 46; }
   .tb-awaken { --d: 48px; --x: 266; --y: 102; }
 }
+
+/* 따라 하기 연습 안내. 두 기체가 가려지지 않게 왼쪽 체력바 아래에 둔다. */
+.lesson { position: absolute; left: max(18px, env(safe-area-inset-left)); top: 21%; width: 300px; padding: 14px 18px 14px 20px; color: var(--ink); isolation: isolate; word-break: keep-all; }
+.lesson[hidden] { display: none; }
+.lesson::before { content: ''; position: absolute; z-index: -1; inset: -10px -16px; background: rgb(216 219 214 / 90%); -webkit-mask: var(--patch) center / 100% 100% no-repeat; mask: var(--patch) center / 100% 100% no-repeat; }
+.lesson .step { font-size: 14px; }
+.lesson h3 { margin: 2px 0 6px; font: 400 42px / 1 var(--brush); }
+.lesson.good h3 { color: #0c6f64; }
+.lesson .say { font-size: 17px; line-height: 1.65; }
+.lesson kbd { padding: 1px 7px; background: var(--ink); color: var(--paper); font: inherit; font-weight: 800; }
+.lesson .goal { margin: 6px 0 8px; font-weight: 800; font-size: 16px; white-space: pre; font-variant-numeric: tabular-nums; }
+.lesson .leave { pointer-events: auto; font-size: 23px; --stroke: rgb(21 25 28 / 15%); }
+.tb.teach { opacity: 1; animation: teach 0.8s ease-in-out infinite alternate; }
+@keyframes teach { to { box-shadow: 0 0 0 7px var(--glow), 0 0 26px 8px var(--glow); } }
+@media (max-height: 480px) { .lesson { top: 108px; width: 214px; padding: 6px 10px 6px 14px; } .lesson .step, .lesson .goal { font-size: 13px; } .lesson h3 { margin: 0 0 2px; font-size: 27px; } .lesson .say { font-size: 14px; line-height: 1.5; } .lesson .goal { margin: 3px 0; } .lesson .leave { position: absolute; right: -6px; top: -4px; font-size: 19px; padding-inline: 14px 18px; } }

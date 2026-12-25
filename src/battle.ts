@@ -1,9 +1,10 @@
 import type * as THREE from 'three';
 import type { Sfx } from './audio/sfx';
+import type { Coach } from './lesson';
 import type { CpuLevelId } from './data/cpu';
 import { STAGE_IDS, type StageId } from './data/stages';
 import { BattleView, type Quality, renderPortrait } from './render/battleView';
-import { CHARACTER_IDS } from './data/characters';
+import { CHARACTER_IDS, CHARACTERS } from './data/characters';
 import { cpuInput, createCpu } from './sim/cpu';
 import { TICKS_PER_SECOND } from './sim/constants';
 import { type BattleState, createBattle } from './sim/state';
@@ -51,7 +52,7 @@ export class Battle {
   private pool = 0;
   private done = false;
 
-  constructor(renderer: THREE.WebGLRenderer, setup: BattleSetup, options: { quality: Quality; calm: boolean }, private readonly controls: Controls, private readonly sfx: Sfx, seed: number, private readonly onEnd: (s: BattleState) => void, onPause: () => void, readonly driver: Driver | null = null) {
+  constructor(renderer: THREE.WebGLRenderer, setup: BattleSetup, options: { quality: Quality; calm: boolean }, private readonly controls: Controls, private readonly sfx: Sfx, seed: number, private readonly onEnd: (s: BattleState) => void, onPause: () => void, readonly driver: Driver | null = null, private readonly coach: Coach | null = null) {
     this.human = driver?.human ?? 0;
     this.state = driver ? driver.initial : createBattle({ chars: [setup.mine, setup.foe], allies: [setup.assists, setup.foeAssists ?? pickAssists(setup.foe, seed)], training: setup.level === 'training', skippable: true, ...(setup.bossTough ? { bossTough: setup.bossTough } : {}) });
     const chars = [this.state.fighters[0].char, this.state.fighters[1].char] as const;
@@ -82,12 +83,17 @@ export class Battle {
   private tick(): void {
     const prev = this.state;
     const mine = this.controls.read();
-    const next = this.driver ? this.driver.tick(mine) : step(prev, mine, this.cpu ? cpuInput(this.cpu, prev, 1) : 0);
+    const next = this.driver ? this.driver.tick(mine) : step(prev, mine, this.coach ? this.coach.foe(prev) : this.cpu ? cpuInput(this.cpu, prev, 1) : 0);
     if (!next) return this.finish(this.state);
     this.state = next;
     this.view.onStep(prev, next);
     this.hud.onStep(next);
-    for (const e of next.events) if (e.k !== 'nope' || e.who === this.human) this.sfx.play(e);
+    this.coach?.seen(prev, next);
+    // 컷신을 건너뛰면 남은 타격이 한 프레임에 몰린다. 마지막 한 방만 소리 낸다.
+    const last = next.events.filter((e) => e.k === 'cutHit').pop();
+    for (const e of next.events) if (e.k === 'cutHit' ? e === last : e.k !== 'nope' || e.who === this.human) this.sfx.play(e, next.fighters[e.who as 0 | 1]?.char);
+    const ult = next.cut && CHARACTERS[next.fighters[next.cut.who as 0 | 1].char]!.ultimate.beats;
+    this.sfx.cutscene(next.cut?.t ?? -1, ult ? ult[ult.length - 1]![0] : 0);
     this.sfx.charge(next.fighters.some((f) => f.st === 'charge' && f.t > 8) && next.phase === 'fight' && !next.cut);
     this.finish(next);
   }
@@ -101,7 +107,9 @@ export class Battle {
 
   dispose(): void {
     this.sfx.charge(false);
+    this.sfx.cutscene(-1, 0);
     this.driver?.dispose();
+    this.coach?.dispose();
     this.view.dispose();
     this.hud.root.remove();
   }

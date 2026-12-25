@@ -163,16 +163,16 @@ export function buildSounds(settings: Settings, sfx: Sfx, back: () => void): voi
   const root = $('#sounds');
   const row = (f: Family) => `
     <fieldset class="sound"><legend>${SOUNDS[f].label}<small>${SOUNDS[f].when}</small></legend>${SOUNDS[f].picks.map((p, i) => `
-      <button data-family="${f}" data-pick="${i}" aria-pressed="${settings.hitSounds[f] === i}"><b>${i + 1}</b><span>${p.name}</span></button>`).join('')}</fieldset>`;
+      <button data-family="${f}" data-pick="${i}" aria-pressed="${settings.strikeSounds[f] === i}"><b>${i + 1}</b><span>${p.name}</span></button>`).join('')}</fieldset>`;
   root.innerHTML = `
     <header><button class="line back">뒤로</button><h2>소리 고르기</h2><button class="ink mix">섞어 듣기</button></header>
-    <p class="note">누르면 네 번 이어서 들려주고, 고른 소리가 게임에 바로 쓰여요. 소리: Kenney의 무료 녹음(CC0)</p>
+    <p class="note">누르면 네 번 이어서 들려주고, 고른 소리가 게임에 바로 쓰여요. 소리: Kenney의 무료 녹음(CC0)에 저음을 더했어요</p>
     <div class="scroll">${FAMILIES.map(row).join('')}</div>`;
   for (const b of root.querySelectorAll<HTMLElement>('[data-pick]')) {
     b.onclick = () => {
       const family = b.dataset['family'] as Family;
-      settings.hitSounds = { ...settings.hitSounds, [family]: Number(b.dataset['pick']) };
-      sfx.picks = settings.hitSounds;
+      settings.strikeSounds = { ...settings.strikeSounds, [family]: Number(b.dataset['pick']) };
+      sfx.picks = settings.strikeSounds;
       saveSettings(settings);
       for (const o of root.querySelectorAll(`[data-family="${family}"]`)) o.setAttribute('aria-pressed', String(o === b));
       const gap = family === 'punch' || family === 'kick' ? 0.2 : 0.6;
@@ -185,6 +185,18 @@ export function buildSounds(settings: Settings, sfx: Sfx, back: () => void): voi
     for (const [f, power, at] of list) sfx.strike(f, power, undefined, at);
   };
   $('.back', root).onclick = back;
+}
+
+/** 따라 하기 연습을 마친 화면. */
+export function buildLearned(fight: () => void, again: () => void, back: () => void): void {
+  const root = $('#finale');
+  root.innerHTML = `
+    <h2>다 배웠어요</h2>
+    <p>기력이 모자라면 충전, 위험하면 회피를 쓰세요. 나머지 조작은 첫 화면의 조작법에 있어요.</p>
+    <nav><button class="ink big go">배틀 하러 가기</button><button class="line again">한 번 더</button><button class="line home">타이틀로</button></nav>`;
+  $('.go', root).onclick = fight;
+  $('.again', root).onclick = again;
+  $('.home', root).onclick = back;
 }
 
 export function buildSettings(settings: Settings, change: () => void, back: () => void, sounds: () => void): void {

@@ -10,8 +10,8 @@ export interface Settings {
   volume: number;
   /** 배경 음악 음량(%). */
   music: number;
-  /** 효과음 계열마다 고른 후보 번호(0부터). */
-  hitSounds: SoundPicks;
+  /** 효과음 계열마다 고른 후보 번호(0부터). 8단계에 새 소리를 기본으로 바꾸며 이름도 바꿔, 예전 선택은 쓰지 않는다. */
+  strikeSounds: SoundPicks;
   quality: Quality;
   /** 번쩍임과 흔들림 줄이기. */
   calm: boolean;
@@ -33,7 +33,7 @@ export const DEFAULT_SETTINGS: Settings = {
   },
   volume: 70,
   music: 50,
-  hitSounds: { ...DEFAULT_PICKS },
+  strikeSounds: { ...DEFAULT_PICKS },
   quality: 'mid',
   calm: false,
   touch: { stick: 100, size: 100, opacity: 80, x: 0, y: 0 },
