@@ -93,7 +93,7 @@ export class Peer {
       const rtt = now - m.e[0] - m.e[1];
       if (rtt >= 0 && rtt < 5000) this.rtt = this.rtt < 0 ? rtt : this.rtt * 0.9 + rtt * 0.1;
     }
-    if (Array.isArray(m.c) && Number.isInteger(m.c[0]) && m.c[0] !== this.heardEmote && EMOTES[m.c[1]]) { this.heardEmote = m.c[0]; this.onEmote(m.c[1], false); }
+    if (Array.isArray(m.c) && Number.isInteger(m.c[0]) && Number.isInteger(m.c[1]) && m.c[0] !== this.heardEmote && EMOTES[m.c[1]]) { this.heardEmote = m.c[0]; this.onEmote(m.c[1], false); }
     this.peerMatch = m.m;
     if (Number.isInteger(m.q)) this.quitAt = Math.max(this.quitAt, m.q!);
     if (Number.isInteger(m.z)) this.timedOut = Math.max(this.timedOut, m.z!);

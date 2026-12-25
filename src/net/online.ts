@@ -2,8 +2,8 @@ import type { FirebaseApp } from 'firebase/app';
 import { deleteApp, initializeApp } from 'firebase/app';
 import { browserSessionPersistence, initializeAuth, signInAnonymously } from 'firebase/auth';
 import { connectDatabaseEmulator, type Database, get, getDatabase, goOffline, limitToLast, onChildAdded, onDisconnect, onValue, orderByChild, orderByKey, query, ref, serverTimestamp, startAt, update } from 'firebase/database';
-import { CHARACTERS } from '../data/characters';
 import type { StageId } from '../data/stages';
+import { isChar } from './check';
 import { FIREBASE, testBase } from './config';
 import type { Relay } from './link';
 import { batchKey, BATCH, Player, type Snap } from './replay';
@@ -26,7 +26,7 @@ export class OnlineError extends Error {}
 
 const NAME = /^[가-힣ㄱ-ㅎㅏ-ㅣa-zA-Z0-9_-][가-힣ㄱ-ㅎㅏ-ㅣa-zA-Z0-9 _-]{0,8}[가-힣ㄱ-ㅎㅏ-ㅣa-zA-Z0-9_-]$/;
 export const goodName = (s: string): boolean => NAME.test(s);
-export const goodPick = (p: Pick | undefined): p is Pick => !!p && [p.c, p.a, p.b].every((id) => id in CHARACTERS) && p.a !== p.b && p.c !== p.a && p.c !== p.b;
+export const goodPick = (p: Pick | undefined): p is Pick => !!p && [p.c, p.a, p.b].every(isChar) && p.a !== p.b && p.c !== p.a && p.c !== p.b;
 
 /** 데이터베이스 접속. 온라인 메뉴에 있을 때만 살아 있다. */
 export class Online {

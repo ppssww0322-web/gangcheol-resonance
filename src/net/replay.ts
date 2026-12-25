@@ -1,5 +1,6 @@
 import type { BattleState } from '../sim/state';
 import { step } from '../sim/step';
+import { readState } from './check';
 import { openRuns, packRuns } from './session';
 
 /** 관전 묶음 하나에 담는 프레임 수(0.5초)와 전체 상태를 남기는 간격(10초). */
@@ -72,7 +73,9 @@ export class Player {
     // 지금은 이어 볼 수 있어도, 나중에 묶음이 빠진 것이 드러나면 쓸 수 있게 갖고 있는다.
     this.latest = v;
     if (this.state && (v.f <= this.frame || this.idle < 180)) return;
-    try { this.state = JSON.parse(v.s) as BattleState; } catch { return; }
+    const state = readState(v.s);
+    if (!state) return;
+    this.state = state;
     this.frame = v.f;
     this.idle = 0;
     for (const n of this.batches.keys()) if ((n + 1) * BATCH <= v.f) this.batches.delete(n);

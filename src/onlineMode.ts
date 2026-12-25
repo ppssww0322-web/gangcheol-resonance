@@ -1,7 +1,8 @@
 import type { Battle, Driver } from './battle';
 import { CHARACTERS } from './data/characters';
 import { EMOTES } from './data/emotes';
-import { STAGE_IDS, STAGES, type StageId } from './data/stages';
+import { STAGE_IDS } from './data/stages';
+import { isChar, isStage } from './net/check';
 import { type Ending, type Lineup, Match } from './net/match';
 import { goodName, goodPick, Online, OnlineError, Room, Seat } from './net/online';
 import { createBattle } from './sim/state';
@@ -31,7 +32,7 @@ const NICK = 'gangcheol.nick.v1';
 const recall = (): string => { try { return localStorage.getItem(NICK) ?? ''; } catch { return ''; } };
 const lineup = (chars: string): Lineup | null => {
   const c = chars.split(',');
-  if (c.length !== 6 || c.some((id) => !(id in CHARACTERS))) return null;
+  if (c.length !== 6 || !c.every(isChar)) return null;
   return { chars: [c[0]!, c[1]!], allies: [[c[2]!, c[3]!], [c[4]!, c[5]!]] };
 };
 
@@ -188,8 +189,7 @@ export function createOnlineMode(app: App): OnlineMode {
     if (d.phase === 'fight' && d.game && played >= 0 && d.game.n > played && r.peer) return startMatch(r);
     const linked = r.peer && r.peer.mode !== 'connecting' && r.peer.rtt >= 0;
     if (r.side === 0 && d.phase === 'wait' && linked && ready && mine?.ok && foe?.ok && goodPick(mine) && performance.now() - readyAt > 300) {
-      const wish = d.stage as StageId | undefined;
-      r.begin(wish && wish in STAGES ? wish : STAGE_IDS[Math.floor(Math.random() * STAGE_IDS.length)]!);
+      r.begin(isStage(d.stage) ? d.stage : STAGE_IDS[Math.floor(Math.random() * STAGE_IDS.length)]!);
       return;
     }
     const ms = r.peer && r.peer.rtt >= 0 ? `${Math.max(1, Math.round(r.peer.rtt))}ms` : '';
@@ -205,7 +205,7 @@ export function createOnlineMode(app: App): OnlineMode {
     const g = r.data!.game!;
     const cast = lineup(g.chars);
     played = g.n;
-    if (!cast || !(g.stage in STAGES)) return;
+    if (!cast || !isStage(g.stage)) return;
     clearInterval(tick);
     const code = r.code;
     let fresh = true;
@@ -285,7 +285,7 @@ export function createOnlineMode(app: App): OnlineMode {
       const p = s.player;
       if (!p?.state || seat !== s) return;
       pending = false;
-      const stage = (s.data?.game?.stage && s.data.game.stage in STAGES ? s.data.game.stage : 'cloudcity') as StageId;
+      const stage = isStage(s.data?.game?.stage) ? s.data.game.stage : 'cloudcity';
       let quiet = 0;
       const driver: Driver = {
         human: 0, initial: p.state, stage,

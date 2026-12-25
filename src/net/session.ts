@@ -1,5 +1,6 @@
 import { type BattleEvent, type BattleState, hashState } from '../sim/state';
 import { step } from '../sim/step';
+import { readState } from './check';
 
 /**
  * 두 기기가 조작만 주고받으며 같은 전투를 계산하는 엔진. 화면과 통신 방법은 모른다.
@@ -206,7 +207,8 @@ export class Session {
     this.peerLead = Math.max(-30, Math.min(30, lead));
     let wrong = -1;
     // 빠진 곳이 있으면 버린다. 상대가 받지 못한 곳부터 계속 다시 보내므로 곧 채워진다.
-    if (from <= this.remote.length) {
+    // 정상이라면 상대가 이만큼 앞설 수 없다. 끝없이 쌓여 기기가 느려지지 않게 막는다.
+    if (from <= this.remote.length && this.remote.length < this.frame + 600) {
       for (let i = this.remote.length - from; i < list.length; i++) {
         const f = this.remote.length;
         this.remote.push(list[i]!);
@@ -226,9 +228,8 @@ export class Session {
   /** 손님: 방장의 상태로 바꾸고 그 뒤를 다시 계산한다. */
   adopt(f: number, s: string): boolean {
     if (!this.needState || !isFrame(f) || f > this.remote.length || f > this.frame || f < this.confirmed - 600) return false;
-    let state: BattleState;
-    try { state = JSON.parse(s) as BattleState; } catch { return false; }
-    if (state.fighters?.length !== 2 || state.fighters[0].char !== this.state.fighters[0].char || state.fighters[1].char !== this.state.fighters[1].char) return false;
+    const state = readState(s);
+    if (!state || state.fighters[0].char !== this.state.fighters[0].char || state.fighters[1].char !== this.state.fighters[1].char) return false;
     this.states.set(f, state);
     for (let k = f; k < this.confirmed; k++) this.compute(k);
     this.confirmed = Math.max(f, this.confirmed);

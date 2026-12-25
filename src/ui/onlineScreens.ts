@@ -1,7 +1,8 @@
 import { CHARACTER_IDS, CHARACTERS } from '../data/characters';
 import { EMOTES } from '../data/emotes';
 import { INKS } from '../data/inks';
-import { STAGE_IDS, STAGES } from '../data/stages';
+import { STAGE_IDS } from '../data/stages';
+import { isStage } from '../net/check';
 import type { BattleSetup } from '../battle';
 import type { Listing } from '../net/online';
 import { assistText, faceCard, heroText, skillText, stageName, stagePic } from './screens';
@@ -119,7 +120,7 @@ export function buildRoom(pick: { c: string; a: string; b: string }, portraits: 
       img.dataset['face'] = pick[k];
       if (portraits[pick[k]]) img.src = portraits[pick[k]]!;
     }
-    const stage = (r.stage in STAGES ? r.stage : 'random') as BattleSetup['stage'];
+    const stage = (isStage(r.stage) ? r.stage : 'random') as BattleSetup['stage'];
     $('.place b', root).textContent = stageName(stage);
     $('.place .view', root).innerHTML = stagePic(stage);
     $('.cards:not(.places)', root).hidden = tab === 'stage';
