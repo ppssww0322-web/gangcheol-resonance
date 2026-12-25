@@ -3,5 +3,5 @@
  * 기술의 느낌을 바꾸지 않고 기체 사이의 세기만 맞추는 값이다.
  */
 export const ARMOR: Readonly<Record<string, number>> = {
-  gangrim: 88, yuhwa: 97, cheolsan: 97, seolrin: 109, heukjo: 91, bia: 102, noejin: 105, mir: 94, narae: 103, eunwol: 104, yeoul: 99, taehwang: 100,
+  gangrim: 88, yuhwa: 97, cheolsan: 93, seolrin: 109, heukjo: 93, bia: 102, noejin: 103, mir: 94, narae: 103, eunwol: 104, yeoul: 99, taehwang: 100,
 };
