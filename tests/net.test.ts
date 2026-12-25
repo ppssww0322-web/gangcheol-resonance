@@ -106,6 +106,17 @@ describe('관전', () => {
     }
   });
 
+  it('빠진 묶음이 늦게 드러나도 미리 받아 둔 전체 상태에서 이어 간다', () => {
+    const { s, batches, snaps } = record(1500);
+    const p = new Player();
+    p.snap(snaps[0]!);
+    for (const [k, v] of batches) if (k !== batchKey(5)) p.batch(k, v);
+    p.snap(snaps[1]!);
+    p.hurry();
+    for (let i = 0; i < 2000; i++) p.next();
+    expect(hashState(p.state!)).toBe(hashState(s));
+  });
+
   it('묶음이 빠지면 다음 전체 상태에서 이어 간다', () => {
     const { s, batches, snaps } = record(1500);
     const p = new Player();

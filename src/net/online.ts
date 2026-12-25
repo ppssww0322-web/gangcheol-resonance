@@ -328,6 +328,7 @@ export class Seat {
   private goneAt = 0;
   private closed = false;
   private turn = 0;
+  private n = 0;
 
   private constructor(private readonly net: Online, readonly code: string, private readonly seat: string) {}
 
@@ -359,6 +360,9 @@ export class Seat {
   }
 
   private async open(n: number): Promise<void> {
+    // 방장이 끊겼다 돌아와 같은 판을 다시 올린 것이면 보던 화면을 그대로 이어 간다.
+    if (n === this.n && this.player) return;
+    this.n = n;
     const turn = ++this.turn;
     this.stopIn();
     this.stopIn = () => {};
@@ -372,7 +376,6 @@ export class Seat {
     const stopBatches = onChildAdded(from, (s) => player.batch(s.key!, s.val()), () => {});
     const stopSnap = this.net.listen<Snap>(`watch/${this.code}/snap`, (v) => { if (v) player.snap(v); });
     this.stopIn = () => { stopBatches(); stopSnap(); };
-    void n;
     this.onGame();
   }
 

@@ -46,7 +46,7 @@ SPEC.md는 사용자가 준 원문이므로 고치지 않는다. 바뀐 결정�
 | `node scripts/check-arcade.cjs <주소> gangrim,yuhwa` | 고른 기체로 아케이드 8전과 엔딩까지 진행 확인(먼저 build와 `npx vite preview`) |
 | `node scripts/check-story.cjs <주소> main:1-15` | 본편을 대사까지 모두 넘겨 진행 확인(main:1-5처럼 나눠 동시에 돌려도 됨). 기체별 이야기는 `main:…` 대신 `gangrim,yuhwa` |
 | `node scripts/check-rules.mjs` | 보안 규칙 허용·거부 확인(먼저 Firebase 데이터베이스 에뮬레이터를 9100번에 띄움) |
-| `node scripts/check-online.cjs direct` | 브라우저 3개로 대전·관전 결과 비교(에뮬레이터와 `npx vite preview --port 4188` 필요). `lag` 지연·유실, `relay` 중계, `drop` 도중 이탈, `lobby` 방 찾기. 앞에 `LIVE=<주소>`를 붙이면 실제 Firebase로 확인 |
+| `node scripts/check-online.cjs direct` | 브라우저 3개로 대전·관전 결과 비교(에뮬레이터와 `npx vite preview --port 4188` 필요). `lag` 지연·유실, `relay` 중계, `drop` 도중 이탈, `blip` 잠깐 끊김, `lobby` 방 찾기. 앞에 `LIVE=<주소>`를 붙이면 실제 Firebase로 확인 |
 | `node scripts/shot-roster.cjs` | 12기 실루엣·색 비교 이미지(먼저 build) |
 
 Playwright는 작업 환경에 미리 설치된 것을 쓴다(package.json에 넣지 않음).

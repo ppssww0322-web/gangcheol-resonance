@@ -54,6 +54,7 @@ export class Player {
   private readonly batches = new Map<number, readonly [number[], number[]]>();
   private started = false;
   private idle = 0;
+  private latest: Snap | null = null;
 
   batch(key: string, value: unknown): void {
     const n = Number(/^b(\d{5})$/.exec(key)?.[1] ?? NaN);
@@ -68,6 +69,8 @@ export class Player {
   /** 처음이거나, 묶음이 빠져서 이어 갈 수 없을 때만 전체 상태로 건너뛴다. */
   snap(v: Snap): void {
     if (!Number.isInteger(v?.f) || typeof v.s !== 'string') return;
+    // 지금은 이어 볼 수 있어도, 나중에 묶음이 빠진 것이 드러나면 쓸 수 있게 갖고 있는다.
+    this.latest = v;
     if (this.state && (v.f <= this.frame || this.idle < 180)) return;
     try { this.state = JSON.parse(v.s) as BattleState; } catch { return; }
     this.frame = v.f;
@@ -88,7 +91,10 @@ export class Player {
     if (!this.started) { if (this.ahead < BEHIND) return null; this.started = true; }
     const n = Math.floor(this.frame / BATCH);
     const pair = this.batches.get(n);
-    if (!pair) { this.idle++; return null; }
+    if (!pair) {
+      if (++this.idle >= 180 && this.latest) this.snap(this.latest);
+      return null;
+    }
     this.idle = 0;
     const k = this.frame % BATCH;
     this.state = step(this.state, pair[0][k]!, pair[1][k]!);

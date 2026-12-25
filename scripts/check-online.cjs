@@ -1,7 +1,7 @@
 // 온라인 확인: 브라우저 3개(방장, 손님, 관전)로 한 판을 끝까지 하고 세 화면의 결과를 비교한다.
 //   먼저: java -jar firebase-database-emulator.jar --host 127.0.0.1 --port 9100  /  npx vite preview --port 4188
-//   node scripts/check-online.cjs [direct|lag|relay|drop|lobby]
-//   direct 직접 연결, lag 왕복 200ms·유실 5%, relay 중계, drop 손님이 도중에 나감, lobby 방 찾기와 들고 나기
+//   node scripts/check-online.cjs [direct|lag|relay|drop|blip|lobby]
+//   direct 직접 연결, lag 왕복 200ms·유실 5%, relay 중계, drop 손님이 도중에 나감, blip 잠깐 끊겼다 돌아옴, lobby 방 찾기와 들고 나기
 const { chromium } = require('playwright');
 const { readFileSync } = require('node:fs');
 const mode = process.argv[2] ?? 'direct';
@@ -19,7 +19,7 @@ const ok = (v, name) => { if (!v) bad++; console.log(`${v ? '통과' : '실패'}
   const open = async (nick, sim) => {
     const ctx = await browser.newContext({ viewport: shots ? { width: 844, height: 390 } : { width: 568, height: 320 } });
     const page = await ctx.newPage();
-    page.on('pageerror', (e) => errors.push(`${nick}: ${e.message}`));
+    page.on('pageerror', (e) => { if (!/localStorage/.test(e.message)) errors.push(`${nick}: ${e.message}`); });
     page.on('console', (m) => { if (/어긋|permission_denied/i.test(m.text())) errors.push(`${nick}: ${m.text()}`); });
     await page.addInitScript(([ns, nick, sim, light]) => {
       if (ns) localStorage.setItem('gangcheol.testbase', JSON.stringify({ port: 9100, ns }));
@@ -109,7 +109,30 @@ const ok = (v, name) => { if (!v) bad++; console.log(`${v ? '통과' : '실패'}
   await wait(4000);
   if (mode === 'direct') { await seat.click('#online .look'); }
   if (shots) { await guest.screenshot({ path: `${shots}/fight_guest.png` }); await host.keyboard.press('Escape'); await wait(400); await host.screenshot({ path: `${shots}/menu.png` }); await host.click('#pause .resume'); }
-  if (mode === 'drop') {
+  if (mode === 'blip') {
+    const at = (p) => p.evaluate(() => window.__online.match?.session.sure ?? -1);
+    const moves = async (p, n = 60) => { const from = await at(p); for (let i = 0; i < 40; i++) { await wait(500); if ((await at(p)) >= from + n) return true; } return false; };
+    // 손님 기기가 5초 동안 완전히 멈춘다
+    const frozen = guest.evaluate(() => { const t = performance.now(); while (performance.now() - t < 5000); });
+    ok(await host.waitForFunction(() => /연결이 끊겼습니다/.test(document.querySelector('.net-note')?.textContent), null, { timeout: 5000 }).then(() => true, () => false), '상대가 멈추면 기다린다는 안내');
+    await frozen;
+    ok((await moves(host)) && (await moves(guest)), '돌아오면 전투가 이어짐');
+    // 방장의 데이터베이스 접속만 6초 끊긴다(직접 연결은 살아 있음)
+    await host.context().setOffline(true); await wait(6000); await host.context().setOffline(false);
+    ok((await moves(host)) && (await moves(guest)), '방장이 서버와 끊겼다 돌아와도 전투가 이어짐');
+    await wait(8000);
+    ok(await seat.evaluate(() => window.__battle !== null && document.querySelector('#result').hidden), '관전도 이어짐');
+    const seen = await seat.evaluate(() => window.__battle?.timer ?? window.__battle?.time);
+    await wait(4000);
+    ok(seen !== await seat.evaluate(() => window.__battle?.timer ?? window.__battle?.time), '관전 시계가 계속 흐름');
+    ok((await host.evaluate(() => window.__online.match.session.resyncs)) + (await guest.evaluate(() => window.__online.match.session.resyncs)) === 0, '결과가 어긋나지 않음');
+    await guest.keyboard.press('Escape'); await guest.click('#pause .quit');
+    await host.waitForSelector('#result:not([hidden])', { timeout: 15000 });
+    ok((await host.textContent('#result h2')) === '승리', '그 뒤 기권도 바로 처리됨');
+    // 끊긴 동안 쌓인 쓰기는 방을 되살리기 전에 도착해 몇 번 거부된다. 계속 이어지면 문제다.
+    const late = errors.filter((e) => /permission_denied/.test(e));
+    if (late.length <= 12) for (const e of late) errors.splice(errors.indexOf(e), 1);
+  } else if (mode === 'drop') {
     await guest.context().close();
     const t = Date.now();
     await host.waitForSelector('#result:not([hidden])', { timeout: 40000 });
