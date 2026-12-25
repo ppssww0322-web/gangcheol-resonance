@@ -13,6 +13,21 @@ import { Hud } from './ui/hud';
 
 export interface BattleSetup { mine: string; foe: string; assists: [string, string]; level: CpuLevelId | 'training'; stage: StageId | 'random'; /** 보스전이면 상대가 받는 피해 보정. */ bossTough?: number; /** 비우면 상대 지원은 무작위. */ foeAssists?: [string, string] }
 
+/** 온라인 대전이나 관전에서 전투를 움직이는 쪽. */
+export interface Driver {
+  /** 화면 앞쪽에 둘 기체. */
+  readonly human: 0 | 1;
+  readonly initial: BattleState;
+  readonly stage: StageId;
+  /** 한 프레임 나아간 상태. 기다려야 하면 null. */
+  tick(input: number): BattleState | null;
+  /** 결과가 정해졌으면 true. */
+  over(): boolean;
+  /** 관전이 많이 밀려 두 배로 따라잡아야 하면 true. */
+  hurry(): boolean;
+  dispose(): void;
+}
+
 const TICK = 1 / TICKS_PER_SECOND;
 
 /** 상대가 데려올 지원 기체 2기를 고른다. */
@@ -32,17 +47,19 @@ export class Battle {
   private readonly view: BattleView;
   readonly hud: Hud;
   private readonly cpu;
+  private readonly human: 0 | 1;
   private pool = 0;
   private done = false;
 
-  constructor(renderer: THREE.WebGLRenderer, setup: BattleSetup, options: { quality: Quality; calm: boolean }, private readonly controls: Controls, private readonly sfx: Sfx, seed: number, private readonly onEnd: (s: BattleState) => void, onPause: () => void) {
-    const chars = [setup.mine, setup.foe] as const;
-    this.state = createBattle({ chars, allies: [setup.assists, setup.foeAssists ?? pickAssists(setup.foe, seed)], training: setup.level === 'training', skippable: true, ...(setup.bossTough ? { bossTough: setup.bossTough } : {}) });
-    this.cpu = setup.level === 'training' ? null : createCpu(setup.level, seed);
-    const portraits = [renderPortrait(renderer, setup.mine, false), renderPortrait(renderer, setup.foe, setup.mine === setup.foe)];
-    this.stage = setup.stage === 'random' ? STAGE_IDS[seed % STAGE_IDS.length]! : setup.stage;
-    this.view = new BattleView(renderer, this.state, 0, options, this.stage);
-    this.hud = new Hud(0, chars, this.state.allies, portraits, options.calm, () => controls.skip(), onPause);
+  constructor(renderer: THREE.WebGLRenderer, setup: BattleSetup, options: { quality: Quality; calm: boolean }, private readonly controls: Controls, private readonly sfx: Sfx, seed: number, private readonly onEnd: (s: BattleState) => void, onPause: () => void, readonly driver: Driver | null = null) {
+    this.human = driver?.human ?? 0;
+    this.state = driver ? driver.initial : createBattle({ chars: [setup.mine, setup.foe], allies: [setup.assists, setup.foeAssists ?? pickAssists(setup.foe, seed)], training: setup.level === 'training', skippable: true, ...(setup.bossTough ? { bossTough: setup.bossTough } : {}) });
+    const chars = [this.state.fighters[0].char, this.state.fighters[1].char] as const;
+    this.cpu = driver || setup.level === 'training' ? null : createCpu(setup.level, seed);
+    const portraits = [renderPortrait(renderer, chars[0], false), renderPortrait(renderer, chars[1], chars[0] === chars[1])];
+    this.stage = driver ? driver.stage : setup.stage === 'random' ? STAGE_IDS[seed % STAGE_IDS.length]! : setup.stage;
+    this.view = new BattleView(renderer, this.state, this.human, options, this.stage);
+    this.hud = new Hud(this.human, chars, this.state.allies, portraits, options.calm, () => controls.skip(), onPause);
   }
 
   setOptions(options: { quality: Quality; calm: boolean }): void { this.view.setOptions(options); }
@@ -55,6 +72,7 @@ export class Battle {
       while (this.pool >= TICK) {
         this.pool -= TICK;
         this.tick();
+        if (this.driver?.hurry()) this.tick();
       }
     }
     this.view.render(this.paused ? 1 : this.pool / TICK, this.paused ? 0 : Math.min(dt, 0.05));
@@ -64,13 +82,18 @@ export class Battle {
   private tick(): void {
     const prev = this.state;
     const mine = this.controls.read();
-    const next = step(prev, mine, this.cpu ? cpuInput(this.cpu, prev, 1) : 0);
+    const next = this.driver ? this.driver.tick(mine) : step(prev, mine, this.cpu ? cpuInput(this.cpu, prev, 1) : 0);
+    if (!next) return this.finish(this.state);
     this.state = next;
     this.view.onStep(prev, next);
     this.hud.onStep(next);
-    for (const e of next.events) if (e.k !== 'nope' || e.who === 0) this.sfx.play(e);
+    for (const e of next.events) if (e.k !== 'nope' || e.who === this.human) this.sfx.play(e);
     this.sfx.charge(next.fighters.some((f) => f.st === 'charge' && f.t > 8) && next.phase === 'fight' && !next.cut);
-    if (next.phase === 'over' && next.phaseT === 0 && !this.done) {
+    this.finish(next);
+  }
+
+  private finish(next: BattleState): void {
+    if (!this.done && (this.driver ? this.driver.over() : next.phase === 'over' && next.phaseT === 0)) {
       this.done = true;
       this.onEnd(next);
     }
@@ -78,6 +101,7 @@ export class Battle {
 
   dispose(): void {
     this.sfx.charge(false);
+    this.driver?.dispose();
     this.view.dispose();
     this.hud.root.remove();
   }

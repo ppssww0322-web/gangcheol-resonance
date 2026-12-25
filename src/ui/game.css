@@ -25,11 +25,11 @@ fieldset { border: 0; padding: 0; min-width: 0; }
 legend { font: 800 17px/1.6 var(--display); }
 
 /* ── 기체 고르기: 양쪽에 선 3D 기체(캔버스) 위에 글자와 단추만 얹는다 ── */
-#setup, #arcade { display: grid; grid-template: minmax(0, 1fr) / 1fr minmax(0, 1.42fr) 1fr; gap: 0 1.4vw; padding: 2.6vh max(1.6vw, env(safe-area-inset-right)) 2.6vh max(1.6vw, env(safe-area-inset-left)); background: none; }
+#setup, #arcade, #room { display: grid; grid-template: minmax(0, 1fr) / 1fr minmax(0, 1.42fr) 1fr; gap: 0 1.4vw; padding: 2.6vh max(1.6vw, env(safe-area-inset-right)) 2.6vh max(1.6vw, env(safe-area-inset-left)); background: none; }
 #arcade { grid-template-columns: 1fr minmax(0, 1.5fr); }
-#setup > *, #arcade > * { grid-row: 1; min-width: 0; }
-#setup header, #arcade header { grid-column: 1; align-self: start; justify-self: start; z-index: 2; }
-#setup .center, #arcade .center { grid-column: 2; display: flex; flex-direction: column; gap: clamp(5px, 1.3vh, 12px); min-height: 0; }
+#setup > *, #arcade > *, #room > * { grid-row: 1; min-width: 0; }
+#setup header, #arcade header, #room header { grid-column: 1; align-self: start; justify-self: start; z-index: 2; }
+#setup .center, #arcade .center, #room .center { grid-column: 2; display: flex; flex-direction: column; gap: clamp(5px, 1.3vh, 12px); min-height: 0; }
 .top { padding: 4px 14px 6px; background: rgb(216 219 214 / 86%); }
 .card[data-stage='random'] { background: repeating-linear-gradient(104deg, var(--ink) 0 22px, #2b3337 22px 44px); }
 .card[data-stage='random']::before { content: '?'; font: 400 clamp(50px, 13vh, 110px) / 1 var(--brush); color: var(--glow); }
@@ -73,22 +73,22 @@ legend { font: 800 17px/1.6 var(--display); }
   .small .big { padding-block: 6px; }
   /* 낮은 화면에서는 등급을 판 바깥, 싸움 장면 위에 찍는다. */
   .grade { position: absolute; left: calc(100% + 18px); top: 16vh; font-size: 52vh; -webkit-text-stroke: 10px var(--paper); paint-order: stroke fill; }
-  #setup, #arcade { padding-block: 8px; }
+  #setup, #arcade, #room { padding-block: 8px; }
   .foot .ink.big { padding: 6px 20px; }
   .about { min-height: 5em; padding-block: 3px 4px; font-size: 12px; line-height: 1.32; }
   .top { display: none; }
-  #setup .card[data-id] img, #arcade .card[data-id] img { object-position: 50% 26%; }
+  #setup .card[data-id] img, #arcade .card[data-id] img, #room .card[data-id] img { object-position: 50% 26%; }
 }
 @media (max-height: 340px) {
   /* 아주 낮은 화면: 기술 설명은 첫 줄만 두고 얼굴 카드를 넓힌다. */
-  #setup .about, #arcade .about { min-height: 0; height: 1.7em; overflow: hidden; }
+  #setup .about, #arcade .about, #room .about { min-height: 0; height: 1.7em; overflow: hidden; }
   .top { display: none; }
   #result { display: grid; grid-template-columns: 1fr 1fr; align-content: center; }
   #result h2, #result dl, #result .big { grid-column: 1 / -1; }
   #result .line { padding-inline: 10px; }
 }
 
-@media (max-width: 660px) { #setup { grid-template-columns: 0.62fr minmax(0, 1.76fr) 0.62fr; } #arcade { grid-template-columns: 0.8fr minmax(0, 1.9fr); } .cards { gap: 4px; } }
+@media (max-width: 660px) { #setup, #room { grid-template-columns: 0.62fr minmax(0, 1.76fr) 0.62fr; } #arcade { grid-template-columns: 0.8fr minmax(0, 1.9fr); } .cards { gap: 4px; } }
 
 /* ── 조작법과 설정 ── */
 #help table { border-collapse: collapse; width: 100%; line-height: 1.5; }

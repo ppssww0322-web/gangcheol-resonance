@@ -24,8 +24,8 @@ const LEVELS: readonly (readonly [BattleSetup['level'], string, string])[] = [
 type Slot = 'mine' | 'foe' | 'assist1' | 'assist2';
 const SLOTS: readonly (readonly [Slot, string])[] = [['mine', '내 기체'], ['foe', '상대'], ['assist1', '지원 1'], ['assist2', '지원 2']];
 let slot: Slot | 'stage' = 'mine';
-const stageName = (id: BattleSetup['stage']): string => (id === 'random' ? '무작위' : STAGES[id].name);
-const stagePic = (id: BattleSetup['stage']): string => (id === 'random' ? '' : `<img src="stages/${id}.jpg" alt="" loading="lazy" />`);
+export const stageName = (id: BattleSetup['stage']): string => (id === 'random' ? '무작위' : STAGES[id].name);
+export const stagePic = (id: BattleSetup['stage']): string => (id === 'random' ? '' : `<img src="stages/${id}.jpg" alt="" loading="lazy" />`);
 
 const inSlot = (s: BattleSetup, k: Slot): string => (k === 'mine' ? s.mine : k === 'foe' ? s.foe : s.assists[k === 'assist1' ? 0 : 1]);
 
@@ -49,7 +49,7 @@ export const heroText = (id: string): string => {
   const c = CHARACTERS[id]!;
   return `<b>${c.name}</b><small>${c.type}</small>`;
 };
-const skillText = (id: string): string => {
+export const skillText = (id: string): string => {
   const c = CHARACTERS[id]!;
   return `${c.about}<br /><b>${c.skillNames[0]}</b> ${c.skillTips[0]}<br /><b>${c.skillNames[1]}</b> ${c.skillTips[1]}<br /><b>${c.ultimate.name}</b> 필살기`;
 };
@@ -293,27 +293,32 @@ export function buildPause(actions: { resume: () => void; settings: () => void; 
 }
 
 /** 남은 체력, 걸린 시간, 최대 콤보로 등급을 매긴다. 진 판은 C. */
-export function gradeOf(s: BattleState): 'S' | 'A' | 'B' | 'C' {
-  if (s.winner !== 0) return 'C';
-  const me = s.fighters[0];
+export function gradeOf(s: BattleState, side: 0 | 1 = 0): 'S' | 'A' | 'B' | 'C' {
+  if (s.winner !== side) return 'C';
+  const me = s.fighters[side];
   const score = (me.hp / MAX_HP) * 60 + (s.time / MATCH_TIME) * 25 + Math.min(15, me.maxCombo);
   return score >= 62 ? 'S' : score >= 42 ? 'A' : score >= 24 ? 'B' : 'C';
 }
 
 /** 결과 화면. buttons의 첫째가 큰 버튼이다. */
-export function buildResult(s: BattleState, buttons: readonly [string, () => void][]): void {
+export function buildResult(s: BattleState, buttons: readonly [string, () => void][], online: { side: 0 | 1; title: string; note: string; grade: boolean } | null = null): void {
   const root = $('#result');
-  const me = s.fighters[0];
+  const side = online?.side ?? 0;
+  const me = s.fighters[side];
   const bars = me.hp > HP_BAR ? '2줄 중 2줄째' : me.hp > 0 ? '마지막 줄' : '없음';
   const used = Math.round((MATCH_TIME - s.time) / 60);
   root.innerHTML = `
-    <h2>${s.winner === 2 ? '무승부' : s.winner === 0 ? '승리' : '패배'}</h2>
-    <p class="grade" data-grade="${gradeOf(s)}">${gradeOf(s)}</p>
+    <h2></h2><p class="why"></p>
+    ${online?.grade === false ? '' : `<p class="grade" data-grade="${gradeOf(s, side)}">${gradeOf(s, side)}</p>`}
     <dl>
       <div><dt>남은 체력</dt><dd>${Math.round((me.hp / MAX_HP) * 100)}% <small>${bars}</small></dd></div>
       <div><dt>걸린 시간</dt><dd>${s.overtime ? '연장전' : `${Math.floor(used / 60)}분 ${used % 60}초`}</dd></div>
       <div><dt>최대 콤보</dt><dd>${me.maxCombo}타</dd></div>
     </dl>
     ${buttons.map(([text], i) => `<button class="${i ? 'line setup' : 'ink big again'}">${text}</button>`).join('')}`;
+  $('h2', root).textContent = online?.title ?? (s.winner === 2 ? '무승부' : s.winner === 0 ? '승리' : '패배');
+  const why = $('.why', root);
+  why.textContent = online?.note ?? '';
+  why.hidden = !online?.note;
   root.querySelectorAll<HTMLElement>('button').forEach((b, i) => { b.onclick = buttons[i]![1]; });
 }

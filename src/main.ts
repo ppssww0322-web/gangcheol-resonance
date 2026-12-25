@@ -9,6 +9,8 @@ import * as THREE from 'three';
 import { Music } from './audio/music';
 import { Sfx } from './audio/sfx';
 import { Battle, type BattleSetup } from './battle';
+import { onlineReady } from './net/config';
+import type { OnlineMode } from './onlineMode';
 import { CHARACTER_IDS, CHARACTERS } from './data/characters';
 import { renderPortrait } from './render/battleView';
 import { SelectView } from './render/selectView';
@@ -75,20 +77,20 @@ function startApp(renderer: THREE.WebGLRenderer): void {
     battle?.resize(innerWidth, innerHeight);
     talk?.resize(innerWidth, innerHeight);
     select?.resize(innerWidth, innerHeight);
-    if (battle && matchMedia('(orientation: portrait) and (pointer: coarse)').matches) pause();
+    if (battle && matchMedia('(orientation: portrait) and (pointer: coarse)').matches) pause(true);
   };
 
   /** 선택 화면에 선 3D 기체. 그 화면을 떠나면 치운다. */
   let select: SelectView | null = null;
   const showOnly = (id: string | null) => {
-    if (id !== 'setup' && id !== 'arcade') { select?.dispose(); select = null; }
+    if (id !== 'setup' && id !== 'arcade' && id !== 'room') { select?.dispose(); select = null; }
     // 메뉴에도 곡이 흐른다. 설정·조작법·일시정지·결과 화면은 흐르던 곡을 그대로 둔다.
-    const song = id === 'setup' || id === 'arcade' || id === 'ladder' ? 'select' : id === 'title' || id === 'story' || id === 'finale' ? 'title' : null;
+    const song = id === 'setup' || id === 'arcade' || id === 'ladder' || id === 'online' || id === 'room' ? 'select' : id === 'title' || id === 'story' || id === 'finale' ? 'title' : null;
     if (song) { music.duck(1); void music.play(song); }
     showScreen(id);
   };
   const stand = (ids: readonly string[]) => select?.set(ids);
-  const openSelect = (id: 'setup' | 'arcade') => {
+  const openSelect = (id: 'setup' | 'arcade' | 'room') => {
     select?.dispose();
     const root = document.querySelector<HTMLElement>(`#${id}`)!;
     const panel = (q: string) => root.querySelector(q)?.getBoundingClientRect() ?? null;
@@ -265,26 +267,69 @@ function startApp(renderer: THREE.WebGLRenderer): void {
     const now = run;
     const tale = episode;
     const seed = (Date.now() & 0x7fffffff) | 1;
-    battle = new Battle(renderer, now ? arcadeSetup(now) : tale ? episodeSetup(tale.story, tale.at, tale.easy) : setup, settings, controls, sfx, seed, (state) => {
+    mount(new Battle(renderer, now ? arcadeSetup(now) : tale ? episodeSetup(tale.story, tale.at, tale.easy) : setup, settings, controls, sfx, seed, (state) => {
       controls.release();
       controls.active = false;
       document.body.classList.remove('fighting');
       music.duck(0.5);
       buildResult(state, now ? arcadeEnd(now, state) : tale ? storyEnd(tale, state) : [['다시 붙기', () => fade(fight)], ['기체 바꾸기', () => { endBattle(); goSetup(); }]]);
       showOnly('result');
-    }, pause);
+    }, pause));
+  }
+
+  /** 만든 전투를 화면에 올린다. */
+  function mount(next: Battle): void {
+    battle = next;
     music.duck(1);
     void music.play(battle.stage);
     battle.resize(innerWidth, innerHeight);
     game.append(battle.hud.root, controls.root);
     controls.release();
+    controls.root.hidden = false;
     controls.active = true;
     document.body.classList.add('fighting');
     (document.activeElement as HTMLElement | null)?.blur();
     showOnly(null);
   }
 
-  function pause(): void {
+  // ── 온라인: 이 메뉴에 들어갈 때만 필요한 프로그램을 내려받는다 ──
+  let online: OnlineMode | null = null;
+  const goOnline = async () => {
+    run = episode = null;
+    try {
+      online ??= (await import('./onlineMode')).createOnlineMode({
+        mine: () => ({ c: setup.mine, a: setup.assists[0], b: setup.assists[1] }),
+        keep: (p) => { setup.mine = p.c; setup.assists = [p.a, p.b]; },
+        portraits, show: showOnly, fade, stand, endBattle, goTitle,
+        openRoom: () => openSelect('room'),
+        paint: () => { if (!painting) paintPortraits(); },
+        fight: (driver, watching, onEnd) => {
+          endBattle();
+          fullscreen();
+          mount(new Battle(renderer, setup, settings, controls, sfx, 1, () => {
+            controls.release();
+            controls.active = false;
+            document.body.classList.remove('fighting');
+            music.duck(0.5);
+            onEnd();
+          }, pause, driver));
+          controls.active = !watching;
+          controls.root.hidden = watching;
+          return battle!;
+        },
+        hold: () => { controls.release(); controls.active = false; document.body.classList.remove('fighting'); },
+        resume: () => { controls.active = !controls.root.hidden; document.body.classList.add('fighting'); (document.activeElement as HTMLElement | null)?.blur(); showOnly(null); },
+      });
+      online.open();
+    } catch (error) {
+      console.warn(error);
+      tell('온라인을 불러오지 못했습니다. 인터넷 연결을 확인하고 새로고침해 주세요.');
+    }
+  };
+
+  /** auto는 사람이 누른 것이 아니라 화면이 가려져서 멈추는 경우. 온라인 전투는 멈출 수 없다. */
+  function pause(auto = false): void {
+    if (battle?.driver) { if (!auto) online?.menu(); return; }
     if (!battle || battle.paused || !controls.active) return;
     battle.paused = true;
     music.duck(0.35);
@@ -309,15 +354,18 @@ function startApp(renderer: THREE.WebGLRenderer): void {
     menu();
   }
 
-  addEventListener('keydown', (e) => { if (e.code === 'Escape' && battle && !battle.paused) pause(); });
+  addEventListener('keydown', (e) => { if (e.code === 'Escape' && battle && !battle.paused && document.querySelector<HTMLElement>('#result')!.hidden) pause(); });
   document.addEventListener('visibilitychange', () => {
     // 다른 탭으로 가면 전투도 음악도 멈춘다.
-    if (document.hidden) { pause(); void sfx.context?.suspend(); } else sfx.context?.resume().catch(() => {});
+    if (document.hidden) { pause(true); void sfx.context?.suspend(); } else sfx.context?.resume().catch(() => {});
   });
   addEventListener('resize', resize);
   document.querySelector<HTMLElement>('[data-go=setup]')!.onclick = goSetup;
   document.querySelector<HTMLElement>('[data-go=arcade]')!.onclick = goArcade;
   document.querySelector<HTMLElement>('[data-go=story]')!.onclick = goStory;
+  const onlineButton = document.querySelector<HTMLElement>('[data-go=online]')!;
+  onlineButton.hidden = !onlineReady();
+  onlineButton.onclick = () => { void goOnline(); };
   document.querySelector<HTMLElement>('[data-go=help]')!.onclick = () => openHelp(goTitle);
   document.querySelector<HTMLElement>('[data-go=settings]')!.onclick = () => openSettings(goTitle);
   const gate = document.querySelector<HTMLElement>('#gate')!;
@@ -333,7 +381,7 @@ function startApp(renderer: THREE.WebGLRenderer): void {
   const tell = (text: string) => { trouble.querySelector('p')!.textContent = text; trouble.hidden = !text; };
   trouble.querySelector('button')!.onclick = () => location.reload();
   // 폰이 다른 앱에 다녀오면 3D 화면이 끊길 수 있다. 전투를 멈추고, 돌아오면 이어 간다.
-  canvas.addEventListener('webglcontextlost', () => { lost = true; pause(); tell('화면을 되살리고 있습니다. 오래 걸리면 새로고침해 주세요.'); });
+  canvas.addEventListener('webglcontextlost', () => { lost = true; pause(true); tell('화면을 되살리고 있습니다. 오래 걸리면 새로고침해 주세요.'); });
   canvas.addEventListener('webglcontextrestored', () => { lost = false; select?.refresh(); tell(''); });
   renderer.setAnimationLoop((now) => {
     const dt = Math.min(0.1, Math.max(0, (now - last) / 1000));
@@ -359,6 +407,7 @@ function startApp(renderer: THREE.WebGLRenderer): void {
   Object.defineProperty(window, '__story', { get: () => episode });
   Object.defineProperty(window, '__talk', { get: () => talk && { index: talk.index } });
   Object.defineProperty(window, '__music', { get: () => music.playing });
+  Object.defineProperty(window, '__online', { get: () => online });
   Object.defineProperty(window, '__stage', { get: () => battle?.stage ?? null });
   Object.defineProperty(window, '__render', { get: () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles }) });
 }

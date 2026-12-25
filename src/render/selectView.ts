@@ -97,6 +97,7 @@ export class SelectView {
 
   /** 고른 기체를 세운다. 바뀐 쪽만 새로 나타난다. */
   set(ids: readonly string[]): void {
+    while (this.sides.length > ids.length) { this.sides.pop()?.model.dispose(); this.u.uEdge.value[this.sides.length] = 0; }
     ids.forEach((id, i) => {
       const alternate = i === 1 && ids[0] === id;
       const key = `${id}${alternate}`;

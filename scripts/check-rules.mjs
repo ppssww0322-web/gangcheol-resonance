@@ -1,0 +1,90 @@
+// 보안 규칙 확인: 시험용 데이터베이스(Firebase 에뮬레이터)에 규칙을 올리고 허용·거부를 하나씩 해 본다.
+//   java -jar firebase-database-emulator.jar --host 127.0.0.1 --port 9100   (먼저 띄운다)
+//   node scripts/check-rules.mjs
+import { readFileSync } from 'node:fs';
+const base = 'http://127.0.0.1:9100';
+const ns = `rules${Date.now()}`;
+const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
+const token = (uid) => `${b64({ alg: 'none', typ: 'JWT' })}.${b64({ iss: 'https://securetoken.google.com/demo', aud: 'demo', sub: uid, user_id: uid, auth_time: 1, iat: Math.floor(Date.now() / 1000), exp: 9999999999, firebase: { sign_in_provider: 'anonymous', identities: {} } })}.`;
+const call = async (method, path, uid, body, query = '') => {
+  // 일반 사용자는 주소 뒤의 auth로 보낸다. Authorization 칸에 넣으면 관리자로 취급되어 규칙을 건너뛴다.
+  const who = uid && uid !== 'owner' ? `&auth=${token(uid)}` : '';
+  const r = await fetch(`${base}/${path}.json?ns=${ns}${query}${who}`, { method, headers: uid === 'owner' ? { authorization: 'Bearer owner' } : {}, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+  return { ok: r.ok, status: r.status, text: await r.text() };
+};
+const put = await fetch(`${base}/.settings/rules.json?ns=${ns}`, { method: 'PUT', headers: { authorization: 'Bearer owner' }, body: readFileSync(new URL('../firebase/database.rules.json', import.meta.url)) });
+if (!put.ok) { console.log('규칙을 읽지 못함', await put.text()); process.exit(1); }
+let failed = 0;
+const want = async (yes, name, p) => { const r = await p; const ok = r.ok === yes; if (!ok) failed++; console.log(`${ok ? '통과' : '실패'}  ${yes ? '허용' : '거부'}: ${name}${ok ? '' : ` (${r.status} ${r.text.slice(0, 120)})`}`); };
+const now = { '.sv': 'timestamp' };
+const [H, G, V, X] = ['host-uid-1', 'guest-uid-1', 'viewer-uid-1', 'stranger-uid'];
+const roomOf = (host, more = {}) => ({ v: 'abcd1234', host, hn: '상우', open: true, quick: false, phase: 'wait', beat: now, made: now, ...more });
+const lob = (more = {}) => ({ v: 'abcd1234', hn: '상우', quick: false, phase: 'wait', beat: now, made: now, ...more });
+const pick = { c: 'gangrim', a: 'mir', b: 'narae', ok: false };
+const up = (uid, body) => call('PATCH', '', uid, body);
+
+await want(false, '로그인 없이 방 읽기', call('GET', 'rooms/1234', null));
+await want(false, '로그인 없이 방 만들기', up(null, { 'rooms/1234': roomOf(H) }));
+await want(false, '전체 읽기', call('GET', '', H));
+await want(false, '방 전체 목록 훑기(비공개 방 찾기)', call('GET', 'rooms', X));
+await want(true, '방 만들기(목록과 함께)', up(H, { 'rooms/1234': roomOf(H), 'lobby/1234': lob(), 'links/1234': null, 'watch/1234': null }));
+await want(false, '남의 이름으로 방 만들기', up(X, { 'rooms/2222': roomOf(H) }));
+await want(false, '남이 쓰는 코드 빼앗기', up(X, { 'rooms/1234': roomOf(X) }));
+await want(false, '코드가 숫자 4자리가 아님', up(X, { 'rooms/abcd': roomOf(X) }));
+await want(false, '이상한 칸 넣기', up(X, { 'rooms/3333': roomOf(X, { junk: 1 }) }));
+await want(false, '이름에 HTML 넣기', up(X, { 'rooms/3333': roomOf(X, { hn: '<b>x' }) }));
+await want(false, '긴 이름(11자)', up(X, { 'rooms/3333': roomOf(X, { hn: '가나다라마바사아자차카' }) }));
+await want(true, '이름 10자', up(X, { 'rooms/3333': roomOf(X, { hn: '가나다라 바사아자차' }) }));
+await want(true, '내 방 지우기', up(X, { 'rooms/3333': null, 'lobby/3333': null, 'links/3333': null, 'watch/3333': null }));
+await want(true, '목록 읽기(40개까지)', call('GET', 'lobby', X, undefined, '&orderBy="made"&limitToLast=40'));
+await want(false, '목록 제한 없이 읽기', call('GET', 'lobby', X));
+await want(false, '남의 방을 목록에 올리기', up(X, { 'lobby/1234': lob() }));
+await want(false, '방장이 손님 자리에 앉기', up(H, { 'rooms/1234/guest': H }));
+await want(false, '남을 손님으로 앉히기', up(X, { 'rooms/1234/guest': G }));
+await want(true, '손님 들어오기', up(G, { 'rooms/1234/guest': G, 'rooms/1234/gn': '친구', 'rooms/1234/picks/guest': pick }));
+await want(false, '찬 자리에 들어오기', up(X, { 'rooms/1234/guest': X, 'rooms/1234/gn': '끼어' }));
+await want(true, '방장 기체 고르기', up(H, { 'rooms/1234/picks/host': pick }));
+await want(true, '손님 기체 고르기', up(G, { 'rooms/1234/picks/guest': { ...pick, ok: true } }));
+await want(false, '손님이 방장 기체 바꾸기', up(G, { 'rooms/1234/picks/host': pick }));
+await want(false, '방장이 손님 기체 바꾸기', up(H, { 'rooms/1234/picks/guest': pick }));
+await want(false, '남이 손님 기체 바꾸기', up(X, { 'rooms/1234/picks/guest': pick }));
+await want(false, '손님이 전투 시작시키기', up(G, { 'rooms/1234/phase': 'fight' }));
+await want(true, '방장이 전투 시작', up(H, { 'rooms/1234/phase': 'fight', 'rooms/1234/beat': now, 'rooms/1234/game': { n: 1, stage: 'icelab', chars: 'gangrim,mir,narae,yuhwa,mir,bia', delay: 4 } }));
+await want(false, '가짜 시각 넣기', up(H, { 'rooms/1234/beat': 9999999999999 }));
+await want(false, '방장이 손님인 척 이름 바꾸기', up(H, { 'rooms/1234/gn': '바보' }));
+await want(false, '손님이 방장 바꾸기', up(G, { 'rooms/1234/host': G }));
+await want(true, '방장 연결 정보 쓰기', up(H, { 'links/1234/host/sdp': { n: 1, s: 'v=0' } }));
+await want(true, '손님 연결 정보 쓰기', up(G, { 'links/1234/guest/sdp': { n: 1, s: 'v=0' }, 'links/1234/guest/relay': '[1]' }));
+await want(true, '두 선수가 연결 정보 읽기', call('GET', 'links/1234', G));
+await want(false, '남이 연결 정보(인터넷 주소) 읽기', call('GET', 'links/1234', X));
+await want(false, '손님이 방장인 척 조작 보내기', up(G, { 'links/1234/host/relay': '[1]' }));
+await want(false, '남이 조작 보내기', up(X, { 'links/1234/guest/relay': '[1]' }));
+await want(false, '너무 큰 조작 묶음', up(G, { 'links/1234/guest/relay': 'x'.repeat(6001) }));
+await want(true, '방장이 관전 기록 올리기', up(H, { 'watch/1234/n': 1, 'watch/1234/snap': { f: 0, s: 'x'.repeat(3000) }, 'watch/1234/in/b00000': '[[0,30],[0,30]]' }));
+await want(true, '방장이 관전 기록 비우기', up(H, { 'watch/1234/in': null, 'watch/1234/over': false }));
+await want(true, '관전 자리 앉기', up(V, { 'rooms/1234/viewers/s0': V }));
+await want(false, '남의 관전 자리 뺏기', up(X, { 'rooms/1234/viewers/s0': X }));
+await want(false, '아홉째 관전 자리', up(X, { 'rooms/1234/viewers/s8': X }));
+await want(true, '관전자가 기록 읽기', call('GET', 'watch/1234', V));
+await want(false, '관전자가 기록 바꾸기', up(V, { 'watch/1234/in/b00001': '[[0,30],[0,30]]' }));
+await want(false, '손님이 관전 기록 바꾸기', up(G, { 'watch/1234/snap': { f: 0, s: 'x'.repeat(30) } }));
+await want(false, '관전자가 방 지우기', up(V, { 'rooms/1234': null }));
+await want(false, '남이 목록에서 지우기', up(X, { 'lobby/1234': null }));
+await want(true, '손님 나가기', up(G, { 'rooms/1234/guest': null, 'rooms/1234/gn': null, 'rooms/1234/picks/guest': null }));
+await want(false, '나간 손님이 연결 정보 읽기', call('GET', 'links/1234', G));
+await want(true, '다른 손님 들어오기', up(X, { 'rooms/1234/guest': X, 'rooms/1234/gn': '새 친구' }));
+await want(true, '방장이 손님 자리 비우기', up(H, { 'rooms/1234/guest': null, 'rooms/1234/gn': null, 'rooms/1234/picks/guest': null }));
+await want(true, '방장이 관전 자리 비우기', up(H, { 'rooms/1234/viewers': null }).then(async (r) => r.ok ? r : up(H, { 'rooms/1234/viewers/s0': null })));
+// 버려진 방(1분 넘게 소식 없음)
+const old = Date.now() - 120000;
+await call('PUT', 'rooms/7777', 'owner', { ...roomOf(H), beat: old, made: old });
+await call('PUT', 'lobby/7777', 'owner', { ...lob(), beat: old, made: old });
+await want(true, '아무나 버려진 방 치우기', up(X, { 'rooms/7777': null, 'lobby/7777': null, 'links/7777': null, 'watch/7777': null }));
+await call('PUT', 'rooms/8888', 'owner', { ...roomOf(H), beat: old, made: old });
+await want(true, '버려진 코드 다시 쓰기', up(X, { 'rooms/8888': roomOf(X), 'lobby/8888': lob(), 'links/8888': null, 'watch/8888': null }));
+await call('PUT', 'lobby/9999', 'owner', { ...lob(), beat: old, made: old });
+await want(true, '방 없이 남은 옛 목록 치우기', up(V, { 'lobby/9999': null }));
+await want(false, '정해지지 않은 곳에 쓰기', up(H, { 'hello': 1 }));
+await want(true, '방장이 방 닫기', up(H, { 'rooms/1234': null, 'lobby/1234': null, 'links/1234': null, 'watch/1234': null }));
+console.log(failed ? `실패 ${failed}개` : '규칙 확인 모두 통과');
+process.exit(failed ? 1 : 0);
