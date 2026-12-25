@@ -49,7 +49,9 @@ const views = [
       if (noWebgl) await page.waitForSelector('#no-webgl:visible');
       else await page.waitForSelector('#stage[data-ready]', { state: 'attached' });
       await page.evaluate(() => document.fonts.ready);
-      check(await page.evaluate(() => document.fonts.check("20px 'Black Han Sans'", '강철공명')), `${name}: 제목 글꼴`);
+      const end = await page.evaluate(() => { const r = document.createRange(); r.selectNodeContents(document.querySelector('h1')); return [r.getBoundingClientRect().bottom, innerHeight]; });
+      check(end[0] <= end[1], `${name}: 제목이 화면 안에 다 들어옴 (${end.map(Math.round).join('/')})`);
+      check(await page.evaluate(() => document.fonts.check("20px 'East Sea Dokdo'", '강철공명전')), `${name}: 제목 글꼴`);
       check((await page.isVisible('#rotate')) === (name === 'phone-portrait'), `${name}: 가로 안내 표시 여부`);
       check(errors.length === 0, `${name}: 오류 없음 ${errors.join(' | ')}`);
       await page.screenshot({ path: path.join(out, `title-${name}.png`) });

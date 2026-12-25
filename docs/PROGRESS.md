@@ -13,6 +13,7 @@
 | 8 | 밸런스, 최적화, 마무리 | 배포함. 사용자 평가를 기다리는 중 |
 
 ## 결정 기록
+- 제목: 사용자 요청으로 가제 "강철공명"을 **강철공명전**으로 바꿨다. 인터넷 주소와 저장소 이름(`gangcheol-resonance`)은 그대로 둔다. 상표는 사용자가 키프리스에서 확인하기로 했다(결과 미확인).
 - 저장소: 기존 friend-town은 다른 게임이 운영 중이라, 사용자 선택으로 새 공개 저장소 `gangcheol-resonance`를 쓴다. 사용자 요청으로 `main`에 바로 푸시한다.
 - 배포 주소: https://ppssww0322-web.github.io/gangcheol-resonance/
 - 글꼴은 무료(OFL) East Sea Dokdo(붓글씨 제목)와 Hahmlet(본문·단추)을 쓴다.

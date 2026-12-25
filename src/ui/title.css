@@ -33,7 +33,7 @@ html, body {
 h1 {
   writing-mode: vertical-rl;
   height: 90vh;
-  font: 400 min(25vh, 30vw) / 0.8 'East Sea Dokdo', 'Malgun Gothic', sans-serif;
+  font: 400 min(20vh, 24vw) / 1 'East Sea Dokdo', 'Malgun Gothic', sans-serif;
   letter-spacing: -0.1em;
   white-space: nowrap;
 }

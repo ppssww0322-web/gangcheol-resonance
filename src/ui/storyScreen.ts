@@ -72,7 +72,7 @@ function wire(root: HTMLElement, done: number, play: (at: number) => void): void
 export function buildStoryEnd(story: string, list: () => void, title: () => void): void {
   const root = document.querySelector<HTMLElement>('#finale')!;
   root.innerHTML = `
-    <h2>${story === MAIN ? '강철공명, 끝' : `${name(story)}의 이야기, 끝`}</h2>
+    <h2>${story === MAIN ? '강철공명전, 끝' : `${name(story)}의 이야기, 끝`}</h2>
     <p class="lead">${story === MAIN ? '열다섯 번의 싸움을 끝까지 함께해 주셨습니다. 기체마다 따로 보는 이야기도 있습니다.' : `「${TALES[story]!.name}」을 모두 보았습니다.`}</p>
     <button class="ink big again">다른 이야기 보기</button><button class="line title">타이틀로</button>`;
   root.querySelector<HTMLElement>('.again')!.onclick = list;

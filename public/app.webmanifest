@@ -1,7 +1,7 @@
 {
   "id": "./",
-  "name": "강철공명",
-  "short_name": "강철공명",
+  "name": "강철공명전",
+  "short_name": "강철공명전",
   "description": "열두 공명기가 맞붙는 3D 로봇 대전 격투 게임",
   "lang": "ko",
   "start_url": "./",
