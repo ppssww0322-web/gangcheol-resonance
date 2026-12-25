@@ -14,6 +14,8 @@ export const VERSION = __GAME_VERSION__;
 const BEAT = 20000;
 const FRESH = 50000;
 const DEAD = 62000;
+/** 방이 사라졌을 때 되살아나기를 기다리는 시간. 폰이 끊겼다 돌아와 방을 되살리는 데 15초 가까이 걸리기도 한다. */
+const REVIVE = 30000;
 
 export interface Pick { c: string; a: string; b: string; ok: boolean }
 export interface GameInfo { n: number; stage: StageId; chars: string; delay: number }
@@ -162,6 +164,7 @@ export class Room {
   private pick: Pick | null = null;
   private closed = false;
   private goneAt = 0;
+  private reviving = false;
   private tied = '';
   private fighting = false;
   private sdpUndo: (() => void)[] = [];
@@ -210,7 +213,7 @@ export class Room {
       if (this.closed) return;
       const mine = this.side === 0 ? this.gone : this.gone || this.data?.guest !== this.net.uid;
       // 끊겼다 돌아왔다. 방장은 방을 되살리고, 손님은 자리에 다시 앉는다.
-      window.setTimeout(() => { if (this.side === 0 ? this.gone : mine && !this.fighting) void this.raise().then(() => { if (this.side === 0) this.onRevive(); }).catch(() => {}); else void this.arm().catch(() => {}); }, 400);
+      window.setTimeout(() => { if (this.side === 0 ? this.gone : mine && !this.fighting) this.revive(); else void this.arm().catch(() => {}); }, 400);
     }));
     if (this.side === 0) {
       const beat = window.setInterval(() => {
@@ -221,13 +224,24 @@ export class Room {
       this.undo.push(() => clearInterval(beat));
     }
     const watch = window.setInterval(() => {
-      if (this.gone && !this.fighting && performance.now() - this.goneAt > (this.side === 0 ? 15000 : 7000)) this.fail('방이 닫혔습니다.');
+      const lost = this.gone ? performance.now() - this.goneAt : 0;
+      // 되살리기가 실패했거나, 서버가 끊김을 늦게 알아채 돌아온 뒤에 방을 지운 경우 다시 되살린다.
+      if (this.side === 0 && lost > 2500 && this.net.connected) this.revive();
+      // 방장과 직접 이어져 있으면 방장이 방을 되살리는 중이니 더 기다린다.
+      const alive = this.side === 0 || (this.peer !== null && this.peer.silence < 3000);
+      if (!this.fighting && lost > (alive ? REVIVE : 7000)) this.fail('방이 닫혔습니다.');
       this.peer && !this.peer.match && this.peer.send();
     }, 500);
     this.undo.push(() => clearInterval(watch));
   }
 
   private get gone(): boolean { return this.goneAt > 0; }
+  /** 다시 접속한 뒤 방을 되살리거나(방장) 자리에 다시 앉는다(손님). */
+  private revive(): void {
+    if (this.reviving || this.closed) return;
+    this.reviving = true;
+    void this.raise().then(() => { if (this.side === 0 && !this.closed) this.onRevive(); }).catch(() => {}).finally(() => { this.reviving = false; });
+  }
   private fail(why: string): void { if (!this.closed) { void this.leave(); this.onClosed(why); } }
 
   private take(d: RoomData | null): void {
@@ -356,7 +370,7 @@ export class Seat {
     }));
     this.undo.push(this.net.listen<number>(`watch/${this.code}/n`, (n) => { if (n) void this.open(n); }));
     this.undo.push(this.net.listen<boolean>(`watch/${this.code}/over`, (v) => { this.over = v === true; if (this.over) this.player?.hurry(); }));
-    const timer = window.setInterval(() => { if (this.goneAt && performance.now() - this.goneAt > 12000) { this.leave(); this.onClosed('방이 닫혔습니다.'); } }, 1000);
+    const timer = window.setInterval(() => { if (this.goneAt && performance.now() - this.goneAt > (this.player && !this.over ? REVIVE : 12000)) { this.leave(); this.onClosed('방이 닫혔습니다.'); } }, 1000);
     this.undo.push(() => clearInterval(timer));
   }
 

@@ -1,7 +1,7 @@
 // 온라인 확인: 브라우저 3개(방장, 손님, 관전)로 한 판을 끝까지 하고 세 화면의 결과를 비교한다.
 //   먼저: java -jar firebase-database-emulator.jar --host 127.0.0.1 --port 9100  /  npx vite preview --port 4188
-//   node scripts/check-online.cjs [direct|lag|relay|drop|blip|lobby]
-//   direct 직접 연결, lag 왕복 200ms·유실 5%, relay 중계, drop 손님이 도중에 나감, blip 잠깐 끊겼다 돌아옴, lobby 방 찾기와 들고 나기
+//   node scripts/check-online.cjs [direct|lag|relay|drop|blip|lobby|away]
+//   direct 직접 연결, lag 왕복 200ms·유실 5%, relay 중계, drop 손님이 도중에 나감, blip 잠깐 끊겼다 돌아옴, lobby 방 찾기와 들고 나기, away 방에서 기다리다 방장이 끊겼다 돌아옴
 const { chromium } = require('playwright');
 const { readFileSync } = require('node:fs');
 const mode = process.argv[2] ?? 'direct';
@@ -34,6 +34,24 @@ const ok = (v, name) => { if (!v) bad++; console.log(`${v ? '통과' : '실패'}
     return page;
   };
   const close = async () => { await browser.close(); console.log(bad ? `실패 ${bad}개` : `온라인 확인(${mode}) 모두 통과`); process.exit(bad ? 1 : 0); };
+  if (mode === 'away') {
+    // 싸우기 전에 방장의 서버 접속이 9초 끊긴다(폰에서 다른 앱에 다녀올 때). 손님이 쫓겨나지 않고 이어서 싸울 수 있어야 한다.
+    const [a, b] = await Promise.all([open('하나'), open('둘이')]);
+    await a.click('#online .secret'); await a.waitForFunction(() => window.__online.room?.data);
+    await b.fill('#code', await a.evaluate(() => window.__online.room.code)); await b.click('#online .enter');
+    for (const p of [a, b]) await p.waitForFunction(() => /ms/.test(document.querySelector('.room-top')?.textContent), null, { timeout: 30000 });
+    await a.context().setOffline(true); await wait(9000); await a.context().setOffline(false);
+    const back = (p) => p.waitForFunction(() => { const r = window.__online.room; return r && r.net.connected && !(r.goneAt > 0) && r.data?.guest; }, null, { timeout: 30000 }).then(() => true, () => false);
+    ok(await back(a), '방장이 방을 되살림');
+    await wait(4000);
+    ok((await back(b)) && (await b.evaluate(() => !document.querySelector('#room').hidden)), '손님이 방에 그대로 있음');
+    for (const p of [a, b]) await p.click('#room .go');
+    ok(await Promise.all([a, b].map((p) => p.waitForFunction(() => window.__online?.match?.session.at > 60, null, { timeout: 40000 }))).then(() => true, () => false), '이어서 싸울 수 있음');
+    await a.keyboard.press('Escape'); await a.click('#pause .quit');
+    for (const p of [a, b]) { await p.waitForSelector('#result:not([hidden])', { timeout: 15000 }); await p.click('#result button >> nth=-1'); await p.waitForSelector('#online:not([hidden])'); }
+    await wait(1500);
+    return close();
+  }
   if (mode === 'lobby') {
     const [a, b, c] = await Promise.all([open('하나'), open('둘이'), open('셋이')]);
     const note = (p, re) => p.waitForFunction((src) => new RegExp(src).test(document.querySelector('#online .note')?.textContent), re, { timeout: 15000 }).then(() => true, () => false);
