@@ -150,8 +150,9 @@ export function createOnlineMode(app: App): OnlineMode {
         const next = await net.join(to.code, name);
         if (room !== r || r.foeHere) { void next.leave(); return; }
         clearInterval(quickTimer);
-        void r.leave();
         goRoom(next);
+        // 옛 방을 나오면 '갑자기 끊기면 자리 비우기' 예약이 모두 취소되므로 새 방 것을 다시 맡긴다.
+        void r.leave().then(() => { if (room === next) return next.arm(); }).catch(() => {});
       }).catch(() => {});
     }, 3500 + Math.random() * 1500);
   };

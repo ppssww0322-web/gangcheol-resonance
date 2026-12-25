@@ -194,7 +194,7 @@ export class Room {
   }
 
   /** 접속이 끊기면 서버가 대신 치우도록 맡겨 둔다. */
-  private arm(): Promise<void> {
+  arm(): Promise<void> {
     const c = this.code;
     return onDisconnect(ref(this.net.db)).update(this.side === 0
       ? { [`rooms/${c}`]: null, [`links/${c}`]: null, [`watch/${c}`]: null, ...(this.open ? { [`lobby/${c}`]: null } : {}) }
@@ -308,6 +308,7 @@ export class Room {
     this.untie();
     const c = this.code;
     await onDisconnect(ref(this.net.db)).cancel().catch(() => {});
+    if (this.side === 1 && this.gone) return; // 방이 이미 없어졌다
     await this.net.put(this.side === 0
       ? { [`rooms/${c}`]: null, [`links/${c}`]: null, [`watch/${c}`]: null, ...(this.open ? { [`lobby/${c}`]: null } : {}) }
       : { [this.at('guest')]: null, [this.at('gn')]: null, [this.at('picks/guest')]: null }).catch(() => {});
