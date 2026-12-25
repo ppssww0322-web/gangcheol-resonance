@@ -33,7 +33,7 @@ function signTexture(): { texture: THREE.CanvasTexture; cell(i: number): [number
       c.shadowBlur = 26;
       c.strokeRect(x + 15, 15, w - 30, 994);
       const size = Math.min(w * 0.78, 940 / text.length);
-      c.font = `400 ${size}px "Black Han Sans", sans-serif`;
+      c.font = `800 ${size}px "Hahmlet", sans-serif`;
       c.textAlign = 'center';
       c.textBaseline = 'middle';
       [...text].forEach((ch, n) => {
@@ -55,7 +55,7 @@ function signTexture(): { texture: THREE.CanvasTexture; cell(i: number): [number
       c.strokeStyle = color;
       c.lineWidth = 6;
       c.strokeRect(x + 11, y + 11, 490, 106);
-      c.font = '400 88px "Black Han Sans", sans-serif';
+      c.font = '800 88px "Hahmlet", sans-serif';
       if (i % 3 === 1) { c.shadowBlur = 0; c.fillStyle = '#160f1e'; }
       else { c.lineWidth = 8; c.strokeText(text, x + 256, y + 68, 450); c.fillStyle = '#fff8ee'; }
       c.fillText(text, x + 256, y + 68, 450);
@@ -65,7 +65,7 @@ function signTexture(): { texture: THREE.CanvasTexture; cell(i: number): [number
   };
   draw();
   // 글꼴이 늦게 도착하면 다시 쓴다.
-  void document.fonts.load('80px "Black Han Sans"', SIGNS.join('')).then(draw).catch(() => {});
+  void document.fonts.load('800 80px "Hahmlet"', SIGNS.join('')).then(draw).catch(() => {});
   return { texture, cell: (i) => {
     if (i >= 100) { const n = (i - 100) % SIGNS.length; const v = 1 / 3 - Math.floor(n / 4) / 12; return [(n % 4) / 4, v - 1 / 12, (n % 4 + 1) / 4, v]; }
     return [(i % SIGNS.length) / SIGNS.length, 1 / 3, ((i % SIGNS.length) + 1) / SIGNS.length, 1];

@@ -16,7 +16,8 @@
     "check:battle": "node scripts/check-battle.cjs"
   },
   "dependencies": {
-    "@fontsource/black-han-sans": "5.3.1",
+    "@fontsource/east-sea-dokdo": "5.3.1",
+    "@fontsource/hahmlet": "5.3.1",
     "three": "0.188.0"
   },
   "devDependencies": {

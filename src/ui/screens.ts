@@ -1,4 +1,5 @@
 import { CHARACTER_IDS, CHARACTERS } from '../data/characters';
+import { INKS } from '../data/inks';
 import { STAGE_IDS, STAGES } from '../data/stages';
 import type { BattleSetup } from '../battle';
 import type { BattleState } from '../sim/state';
@@ -40,33 +41,52 @@ export function place(s: BattleSetup, k: Slot, id: string): void {
   set(k, id);
 }
 
-export function buildSetup(setup: BattleSetup, portraits: Record<string, string>, start: () => void, back: () => void): void {
+/** 기체 얼굴 카드. 바탕에 그 기체의 붓자국 색을 깐다. */
+export const faceCard = (id: string, src: string | undefined, extra = ''): string =>
+  `<button class="card" data-id="${id}" style="--c: ${INKS[id]}" aria-label="${CHARACTERS[id]!.name}"><img data-face="${id}" ${src ? `src="${src}"` : ''} alt="" /><span>${CHARACTERS[id]!.name}</span>${extra}</button>`;
+/** 3D로 선 기체 앞의 이름과 기술. */
+export const heroText = (id: string): string => {
+  const c = CHARACTERS[id]!;
+  return `<b>${c.name}</b><small>${c.type}</small>`;
+};
+const skillText = (id: string): string => {
+  const c = CHARACTERS[id]!;
+  return `${c.about}<br /><b>${c.skillNames[0]}</b> ${c.skillTips[0]}<br /><b>${c.skillNames[1]}</b> ${c.skillTips[1]}<br /><b>${c.ultimate.name}</b> 필살기`;
+};
+export const assistText = (id: string): string => {
+  const c = CHARACTERS[id]!;
+  return `<b>${c.name}</b> 부르면 나타나 스킬 1을 쓰고 돌아간다<br /><b>${c.skillNames[0]}</b> ${c.skillTips[0]}`;
+};
+
+/** 배틀 준비. 양쪽에 선 3D 기체는 SelectView가 그리고, 여기서는 그 위의 글자와 단추만 만든다. */
+export function buildSetup(setup: BattleSetup, portraits: Record<string, string>, stand: (ids: readonly string[]) => void, start: () => void, back: () => void): void {
   const root = $('#setup');
-  const face = (id: string) => `<img data-face="${id}" ${portraits[id] ? `src="${portraits[id]}"` : ''} alt="" />`;
   root.innerHTML = `
-    <header><button class="line back">뒤로</button><h2>전투 준비</h2></header>
-    <div class="picks">
-      <div class="slots" role="group" aria-label="고를 자리">${SLOTS.map(([k, title]) => `
-        <button class="slot ${k}" data-slot="${k}"><i>${title}</i>${face(inSlot(setup, k))}<b></b></button>`).join('')}
-        <button class="slot place" data-slot="stage"><i>스테이지</i><span class="view"></span><b></b></button></div>
-      <div class="roster">
-        <div class="cards">${CHARACTER_IDS.map((id) => `
-          <button class="card" data-id="${id}">${face(id)}<span>${CHARACTERS[id]!.name}</span></button>`).join('')}</div>
-        <div class="cards places" hidden>${([...STAGE_IDS, 'random'] as const).map((id) => `
-          <button class="card" data-stage="${id}">${stagePic(id)}<span>${stageName(id)}</span></button>`).join('')}</div>
-        <p class="about" role="status"></p>
-      </div>
-    </div>
-    <div class="foot"><fieldset class="levels"><legend>난이도</legend>${LEVELS.map(([id, name, text]) => `
-      <button class="level" data-level="${id}"><b>${name}</b><span>${text}</span></button>`).join('')}</fieldset>
-    <button class="ink big go">전투 시작</button></div>`;
+    <header><button class="line back">뒤로</button></header>
+    ${SLOTS.slice(0, 2).map(([k, title]) => `<button class="slot hero ${k}" data-slot="${k}"><i>${title}</i><div></div></button>`).join('')}
+    <div class="center">
+      <div class="cards">${CHARACTER_IDS.map((id) => faceCard(id, portraits[id])).join('')}</div>
+      <div class="cards places" hidden>${([...STAGE_IDS, 'random'] as const).map((id) => `
+        <button class="card" data-stage="${id}">${stagePic(id)}<span>${stageName(id)}</span></button>`).join('')}</div>
+      <p class="about" role="status"></p>
+      <div class="minis">${SLOTS.slice(2).map(([k, title]) => `
+        <button class="slot mini" data-slot="${k}"><img data-face="" alt="" /><i>${title}</i><b></b></button>`).join('')}
+        <button class="slot mini place" data-slot="stage"><span class="view"></span><i>스테이지</i><b></b></button></div>
+      <div class="foot"><div class="levels" role="group" aria-label="난이도">${LEVELS.map(([id, name]) => `
+        <button class="level" data-level="${id}">${name}</button>`).join('')}</div>
+      <button class="ink big go">전투 시작</button></div>
+    </div>`;
+  const about = $('.about', root);
   const draw = () => {
+    stand([setup.mine, setup.foe]);
     for (const b of root.querySelectorAll<HTMLElement>('.slot:not(.place)')) {
       const k = b.dataset['slot'] as Slot;
       const id = inSlot(setup, k);
       b.setAttribute('aria-pressed', String(k === slot));
+      const img = b.querySelector('img');
+      if (!img) { $('div', b).innerHTML = heroText(id); continue; }
       $('b', b).textContent = CHARACTERS[id]!.name;
-      const img = $<HTMLImageElement>('img', b);
+      b.style.setProperty('--c', INKS[id]!);
       img.dataset['face'] = id;
       if (portraits[id]) img.src = portraits[id];
     }
@@ -80,22 +100,24 @@ export function buildSetup(setup: BattleSetup, portraits: Record<string, string>
     if (slot === 'stage') {
       for (const b of root.querySelectorAll<HTMLElement>('[data-stage]')) b.setAttribute('aria-pressed', String(b.dataset['stage'] === setup.stage));
       const info = setup.stage === 'random' ? null : STAGES[setup.stage];
-      $('.about', root).innerHTML = info
+      about.innerHTML = info
         ? `<b>${info.name}</b> ${info.home.map((id) => CHARACTERS[id]!.name).join('·')}의 홈 스테이지<br />${info.about}`
         : '<b>무작위</b> 싸울 때마다 열 곳 가운데 하나가 나온다<br />어디서 싸워도 경기장 크기와 판정은 같다';
       return;
     }
     const now = inSlot(setup, slot);
     for (const b of root.querySelectorAll<HTMLElement>('.card[data-id]')) b.setAttribute('aria-pressed', String(b.dataset['id'] === now));
-    const c = CHARACTERS[now]!;
-    $('.about', root).innerHTML = slot === 'assist1' || slot === 'assist2'
-      ? `<b>${c.name}</b> 부르면 나타나 스킬 1을 쓰고 돌아간다<br /><b>${c.skillNames[0]}</b> ${c.skillTips[0]}`
-      : `<b>${c.name}</b> ${c.type}. ${c.about}<br /><b>${c.skillNames[0]}</b> ${c.skillTips[0]} <b>${c.skillNames[1]}</b> ${c.skillTips[1]} <b>${c.ultimate.name}</b> 필살기`;
+    about.innerHTML = slot === 'assist1' || slot === 'assist2' ? assistText(now) : skillText(now);
   };
   for (const b of root.querySelectorAll<HTMLElement>('.slot')) b.onclick = () => { slot = b.dataset['slot'] as Slot | 'stage'; draw(); };
   for (const b of root.querySelectorAll<HTMLElement>('.card[data-id]')) b.onclick = () => { if (slot !== 'stage') place(setup, slot, b.dataset['id']!); draw(); };
   for (const b of root.querySelectorAll<HTMLElement>('[data-stage]')) b.onclick = () => { setup.stage = b.dataset['stage'] as BattleSetup['stage']; draw(); };
-  for (const b of root.querySelectorAll<HTMLElement>('.level')) b.onclick = () => { setup.level = b.dataset['level'] as BattleSetup['level']; draw(); };
+  for (const b of root.querySelectorAll<HTMLElement>('.level')) b.onclick = () => {
+    setup.level = b.dataset['level'] as BattleSetup['level'];
+    draw();
+    const [, name, text] = LEVELS.find(([id]) => id === setup.level)!;
+    about.innerHTML = `<b>${name}</b> ${text}`;
+  };
   $('.go', root).onclick = start;
   $('.back', root).onclick = back;
   draw();

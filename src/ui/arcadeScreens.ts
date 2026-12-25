@@ -1,8 +1,9 @@
 import { ARCADE_LEVELS, type ArcadeRun, FINAL_AT, RIVAL_AT, stageOf } from '../arcade';
 import type { BattleSetup } from '../battle';
 import { CHARACTER_IDS, CHARACTERS } from '../data/characters';
+import { INKS } from '../data/inks';
 import { STAGES } from '../data/stages';
-import { place } from './screens';
+import { assistText, faceCard, heroText, place } from './screens';
 
 const $ = <T extends HTMLElement = HTMLElement>(q: string, root: ParentNode = document) => root.querySelector<T>(q)!;
 const LEVEL_NAME = { easy: '쉬움', normal: '보통', hard: '어려움' } as const;
@@ -13,34 +14,37 @@ type Slot = 'mine' | 'assist1' | 'assist2';
 let slot: Slot = 'mine';
 
 /** 아케이드 시작 화면: 내 기체와 지원 2기를 고른다. 하던 것이 있으면 이어서 할 수 있다. */
-export function buildArcade(setup: BattleSetup, saved: ArcadeRun | null, cleared: readonly string[], portraits: Record<string, string>, actions: { start: () => void; resume: () => void; back: () => void }): void {
+export function buildArcade(setup: BattleSetup, saved: ArcadeRun | null, cleared: readonly string[], portraits: Record<string, string>, actions: { stand: (ids: readonly string[]) => void; start: () => void; resume: () => void; back: () => void }): void {
   const root = $('#arcade');
   const at = (k: Slot) => (k === 'mine' ? setup.mine : setup.assists[k === 'assist1' ? 0 : 1]);
   root.innerHTML = `
-    <header><button class="line back">뒤로</button><h2>아케이드</h2><p class="lead">여덟 상대를 차례로 이기고 한 기체의 이야기를 끝까지 본다</p></header>
-    <div class="picks">
-      <div class="slots trio" role="group" aria-label="고를 자리">${([['mine', '내 기체'], ['assist1', '지원 1'], ['assist2', '지원 2']] as const).map(([k, title]) => `
-        <button class="slot ${k}" data-slot="${k}"><i>${title}</i>${face(at(k), portraits)}<b></b></button>`).join('')}</div>
-      <div class="roster">
-        <div class="cards">${CHARACTER_IDS.map((id) => `
-          <button class="card" data-id="${id}">${face(id, portraits)}<span>${CHARACTERS[id]!.name}</span>${cleared.includes(id) ? '<em>엔딩 봄</em>' : ''}</button>`).join('')}</div>
-        <p class="about" role="status"></p>
-      </div>
-    </div>
-    <div class="foot">${saved ? `<button class="line resume">이어서 하기: ${CHARACTERS[saved.mine]!.name}, ${saved.at + 1}전</button>` : '<span></span>'}
-      <button class="ink big go">${saved ? '새로 시작' : '시작'}</button></div>`;
+    <header><button class="line back">뒤로</button></header>
+    <button class="slot hero mine" data-slot="mine"><i>내 기체</i><div></div></button>
+    <div class="center">
+      <div class="top"><h2>아케이드</h2><p class="lead">여덟 상대를 차례로 이기고 한 기체의 이야기를 끝까지 본다</p></div>
+      <div class="cards">${CHARACTER_IDS.map((id) => faceCard(id, portraits[id], cleared.includes(id) ? '<em>엔딩 봄</em>' : '')).join('')}</div>
+      <p class="about" role="status"></p>
+      <div class="minis">${([['assist1', '지원 1'], ['assist2', '지원 2']] as const).map(([k, title]) => `
+        <button class="slot mini" data-slot="${k}"><img data-face="" alt="" /><i>${title}</i><b></b></button>`).join('')}</div>
+      <div class="foot">${saved ? `<button class="line resume">이어서 하기: ${CHARACTERS[saved.mine]!.name}, ${saved.at + 1}전</button>` : '<span></span>'}
+        <button class="ink big go">${saved ? '새로 시작' : '시작'}</button></div>
+    </div>`;
   const draw = () => {
+    actions.stand([setup.mine]);
+    $('.hero div', root).innerHTML = heroText(setup.mine);
     for (const b of root.querySelectorAll<HTMLElement>('.slot')) {
-      const k = b.dataset['slot'] as Slot;
-      b.setAttribute('aria-pressed', String(k === slot));
-      $('b', b).textContent = CHARACTERS[at(k)]!.name;
-      const img = $<HTMLImageElement>('img', b);
-      img.dataset['face'] = at(k);
-      if (portraits[at(k)]) img.src = portraits[at(k)]!;
+      const id = at(b.dataset['slot'] as Slot);
+      b.setAttribute('aria-pressed', String(b.dataset['slot'] === slot));
+      const img = b.querySelector('img');
+      if (!img) continue;
+      $('b', b).textContent = CHARACTERS[id]!.name;
+      b.style.setProperty('--c', INKS[id]!);
+      img.dataset['face'] = id;
+      if (portraits[id]) img.src = portraits[id]!;
     }
     for (const b of root.querySelectorAll<HTMLElement>('.card')) b.setAttribute('aria-pressed', String(b.dataset['id'] === at(slot)));
     const c = CHARACTERS[at(slot)]!;
-    $('.about', root).innerHTML = slot === 'mine' ? `<b>${c.name}</b> ${c.type}. ${c.about}` : `<b>${c.name}</b> 부르면 나타나 <b>${c.skillNames[0]}</b>를 쓰고 돌아간다. ${c.skillTips[0]}`.replace(/<\/b>를/, '</b> 스킬을');
+    $('.about', root).innerHTML = slot === 'mine' ? `${c.about}<br /><b>${c.skillNames[0]}</b> ${c.skillTips[0]}<br /><b>${c.skillNames[1]}</b> ${c.skillTips[1]}` : assistText(c.id);
   };
   for (const b of root.querySelectorAll<HTMLElement>('.slot')) b.onclick = () => { slot = b.dataset['slot'] as Slot; draw(); };
   for (const b of root.querySelectorAll<HTMLElement>('.card')) b.onclick = () => { place(setup, slot, b.dataset['id']!); draw(); };
@@ -60,7 +64,7 @@ export function buildLadder(run: ArcadeRun, portraits: Record<string, string>, g
   root.innerHTML = `
     <img class="place-pic" src="stages/${stageOf(run)}.jpg" alt="" />
     <header><h2>${kind}</h2><p class="lead">${CHARACTERS[run.mine]!.name}의 다음 상대</p></header>
-    <div class="versus">${face(foe, portraits)}<div><strong>${c.name}</strong><p>${c.type}. ${c.about}</p><p>${STAGES[stageOf(run)].name}, 난이도 ${LEVEL_NAME[ARCADE_LEVELS[run.at]!]}</p></div></div>
+    <div class="versus" style="--c: ${INKS[foe]}">${face(foe, portraits)}<div><strong>${c.name}</strong><p>${c.type}. ${c.about}</p><p>${STAGES[stageOf(run)].name}, 난이도 ${LEVEL_NAME[ARCADE_LEVELS[run.at]!]}</p></div></div>
     <ol class="steps">${run.foes.map((id, i) => `<li class="${i < run.at ? 'won' : i === run.at ? 'now' : ''}">${i <= run.at || i === RIVAL_AT || i === FINAL_AT ? face(id, portraits) : '<span>?</span>'}<small>${i === RIVAL_AT ? '라이벌' : i === FINAL_AT ? '최종' : i + 1}</small></li>`).join('')}</ol>
     <div class="foot"><button class="line quit">타이틀로</button><button class="ink big go">상대 만나기</button></div>`;
   $('.go', root).onclick = go;

@@ -1,5 +1,9 @@
-import '@fontsource/black-han-sans/korean-400.css';
-import '@fontsource/black-han-sans/latin-400.css';
+import '@fontsource/east-sea-dokdo/korean-400.css';
+import '@fontsource/east-sea-dokdo/latin-400.css';
+import '@fontsource/hahmlet/korean-400.css';
+import '@fontsource/hahmlet/latin-400.css';
+import '@fontsource/hahmlet/korean-800.css';
+import '@fontsource/hahmlet/latin-800.css';
 import './ui/title.css';
 import './ui/game.css';
 import * as THREE from 'three';
@@ -8,6 +12,7 @@ import { Sfx } from './audio/sfx';
 import { Battle, type BattleSetup } from './battle';
 import { CHARACTER_IDS, CHARACTERS } from './data/characters';
 import { renderPortrait } from './render/battleView';
+import { SelectView } from './render/selectView';
 import { createTitleScene } from './render/titleScene';
 import { ARCADE_LEVELS, type ArcadeRun, BOSS_TOUGH, createRun, FINAL_AT, isBoss, loadCleared, loadRun, RIVAL_AT, saveCleared, saveRun, stageOf } from './arcade';
 import { ENDINGS, FINAL_WINS, OPENINGS, pairTalk, parseTalk, RIVAL_WINS, type Tale } from './data/story';
@@ -19,7 +24,7 @@ import { buildSaga, buildStoryEnd, buildStoryHub, buildTale } from './ui/storySc
 import { buildArcade, buildFinale, buildLadder } from './ui/arcadeScreens';
 import { Talk, type TalkScene } from './ui/talk';
 import { Controls } from './ui/controls';
-import { buildHelp, buildPause, buildResult, buildSettings, buildSounds, buildSetup, showOnly, showPortrait } from './ui/screens';
+import { buildHelp, buildPause, buildResult, buildSettings, buildSounds, buildSetup, showOnly as showScreen, showPortrait } from './ui/screens';
 import { loadSettings } from './ui/settings';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#stage')!;
@@ -69,9 +74,24 @@ function startApp(renderer: THREE.WebGLRenderer): void {
     title.resize(innerWidth, innerHeight, ratio);
     battle?.resize(innerWidth, innerHeight);
     talk?.resize(innerWidth, innerHeight);
+    select?.resize(innerWidth, innerHeight);
     if (battle && matchMedia('(orientation: portrait) and (pointer: coarse)').matches) pause();
   };
 
+  /** 선택 화면에 선 3D 기체. 그 화면을 떠나면 치운다. */
+  let select: SelectView | null = null;
+  const showOnly = (id: string | null) => {
+    if (id !== 'setup' && id !== 'arcade') { select?.dispose(); select = null; }
+    showScreen(id);
+  };
+  const stand = (ids: readonly string[]) => select?.set(ids);
+  const openSelect = (id: 'setup' | 'arcade') => {
+    select?.dispose();
+    const root = document.querySelector<HTMLElement>(`#${id}`)!;
+    const panel = (q: string) => root.querySelector(q)?.getBoundingClientRect() ?? null;
+    select = new SelectView(renderer, settings, () => [panel('.hero.mine'), panel('.hero.foe')]);
+    select.resize(innerWidth, innerHeight);
+  };
   const goTitle = () => showOnly('title');
   // 아이폰은 웹페이지가 스스로 전체 화면을 켤 수 없어서 홈 화면에 추가하는 방법을 알려 준다.
   const install = document.querySelector<HTMLElement>('.install')!;
@@ -79,13 +99,16 @@ function startApp(renderer: THREE.WebGLRenderer): void {
   install.querySelector('button')!.onclick = () => { install.hidden = true; };
   const goSetup = () => {
     run = episode = null;
-    buildSetup(setup, portraits, () => fade(fight), goTitle);
+    openSelect('setup');
+    buildSetup(setup, portraits, stand, () => fade(fight), goTitle);
     showOnly('setup');
     if (!painting) paintPortraits();
   };
   const goArcade = () => {
     run = episode = null;
+    openSelect('arcade');
     buildArcade(setup, loadRun(), loadCleared(), portraits, {
+      stand,
       start: () => { run = createRun(setup.mine, setup.assists); saveRun(run); playTale(OPENINGS[run.mine]!, ladder); },
       resume: () => { run = loadRun(); ladder(); },
       back: goTitle,
@@ -309,7 +332,7 @@ function startApp(renderer: THREE.WebGLRenderer): void {
   trouble.querySelector('button')!.onclick = () => location.reload();
   // 폰이 다른 앱에 다녀오면 3D 화면이 끊길 수 있다. 전투를 멈추고, 돌아오면 이어 간다.
   canvas.addEventListener('webglcontextlost', () => { lost = true; pause(); tell('화면을 되살리고 있습니다. 오래 걸리면 새로고침해 주세요.'); });
-  canvas.addEventListener('webglcontextrestored', () => { lost = false; tell(''); });
+  canvas.addEventListener('webglcontextrestored', () => { lost = false; select?.refresh(); tell(''); });
   renderer.setAnimationLoop((now) => {
     const dt = Math.min(0.1, Math.max(0, (now - last) / 1000));
     last = now;
@@ -317,6 +340,7 @@ function startApp(renderer: THREE.WebGLRenderer): void {
     try {
       if (battle) battle.frame(dt);
       else if (talk) talk.frame(dt);
+      else if (select) select.render(dt);
       else title.render(now);
     } catch (error) {
       // 멈춘 화면만 남지 않게 안내를 띄운다. 아케이드와 스토리 진행은 저장되어 있다.

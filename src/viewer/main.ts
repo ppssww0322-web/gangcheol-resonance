@@ -1,4 +1,8 @@
-import '@fontsource/black-han-sans/korean-400.css';
+import '@fontsource/east-sea-dokdo/korean-400.css';
+import '@fontsource/east-sea-dokdo/latin-400.css';
+import '@fontsource/hahmlet/korean-400.css';
+import '@fontsource/hahmlet/latin-400.css';
+import '@fontsource/hahmlet/korean-800.css';
 import './viewer.css';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';

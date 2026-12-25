@@ -1,4 +1,5 @@
 import { CHARACTER_IDS, CHARACTERS } from '../data/characters';
+import { INKS } from '../data/inks';
 import { STAGES } from '../data/stages';
 import { CHAPTERS, type Episode, EPISODES } from '../data/story/episodes';
 import { TALES } from '../data/story/tales';
@@ -23,7 +24,7 @@ export function buildStoryHub(done: StoryProgress, portraits: Faces, open: (stor
     <div class="hub">
       <button class="saga" data-story="${MAIN}">${face('gangrim', portraits)}<em>${count(MAIN, EPISODES.length)}</em><span><small>본편</small>하나와 열둘</span></button>
       <div class="cards">${CHARACTER_IDS.map((id) => `
-        <button class="card" data-story="${id}" aria-label="${name(id)}의 이야기, ${TALES[id]!.name}">${face(id, portraits)}<em>${count(id, 3)}</em><span>${name(id)}</span></button>`).join('')}</div>
+        <button class="card" data-story="${id}" style="--c: ${INKS[id]}" aria-label="${name(id)}의 이야기, ${TALES[id]!.name}">${face(id, portraits)}<em>${count(id, 3)}</em><span>${name(id)}</span></button>`).join('')}</div>
     </div>`, back);
   for (const b of root.querySelectorAll<HTMLElement>('[data-story]')) b.onclick = () => open(b.dataset['story']!);
 }
@@ -55,7 +56,7 @@ export function buildTale(id: string, done: number, portraits: Faces, play: (at:
   };
   const root = page(`
     <header><button class="line back">뒤로</button><h2>${title}</h2><p class="lead">${name(id)}의 이야기</p></header>
-    <div class="tale"><div class="hero">${face(id, portraits)}<b>${name(id)}</b></div><div class="rows">${episodes.map(row).join('')}</div></div>
+    <div class="tale"><div class="hero" style="--c: ${INKS[id]}">${face(id, portraits)}<b>${name(id)}</b></div><div class="rows">${episodes.map(row).join('')}</div></div>
     <div class="foot"><p class="lead">${CHARACTERS[id]!.about}</p>${done < 3 ? goButton(done) : ''}</div>`, back);
   wire(root, done, play);
 }
